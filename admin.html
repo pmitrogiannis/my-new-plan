@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<title>Δημιουργία αρχείου προγράμματος (για τον διαιτολόγο)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<style>
+:root{--bg:#f5f6f3;--card:#fff;--ink:#1d2b28;--muted:#68776f;--line:#d9dfd9;--pri:#2f7d6d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:18px}
+h1{font-size:1.4rem;margin:0 0 4px}
+h2{font-size:1.05rem;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 14px}
+.muted{color:var(--muted);font-size:.9rem}
+label{display:block;font-size:.85rem;color:var(--muted);margin:10px 0 4px}
+input,textarea,select{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+textarea{resize:vertical}
+button{font:inherit;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:8px 12px;cursor:pointer}
+button.pri{background:var(--pri);color:#fff;border-color:var(--pri);font-weight:600;padding:11px 18px}
+.row{display:flex;gap:12px;flex-wrap:wrap}
+.row>div{flex:1;min-width:150px}
+.scroll{overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:10px}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid var(--line);padding:4px;vertical-align:top;min-width:170px}
+th.corner,td.lab{min-width:130px;background:#f0f3ef}
+td textarea{border:0;min-height:88px;padding:4px}
+th input,td.lab input{border:0;font-weight:600;background:transparent;padding:4px}
+.x{border:0;background:none;color:var(--muted);padding:0 4px;font-size:.85rem}
+.ok{background:#e3f1ed;border:1px solid var(--pri);border-radius:8px;padding:10px 12px;margin-top:12px}
+.warn{background:#fdf3d9;border:1px solid #8a5a00;color:#5c3c00;border-radius:8px;padding:10px 12px;margin-top:12px;font-size:.9rem}
+.err{color:#9a1c1c}
+.steps li{margin-bottom:4px}
+</style>
+</head>
+<body>
+<main>
+<h1>Δημιουργία αρχείου προγράμματος</h1>
+<p class="muted">Εργαλείο για τον διαιτολόγο. Συμπληρώνεις το πρόγραμμα, τη μέτρηση του γραφείου και το επόμενο ραντεβού, και παίρνεις ένα αρχείο που στέλνεις στον πελάτη. Εκείνος το εισάγει στην εφαρμογή του με ένα πάτημα. <b>Όλα γίνονται στον υπολογιστή σου: δεν στέλνεται και δεν αποθηκεύεται τίποτα πουθενά.</b></p>
+
+<div class="card">
+  <h2>1. Πελάτης</h2>
+  <label for="client">Όνομα πελάτη (εμφανίζεται στη σύνοψη που θα σου φέρει)</label>
+  <input id="client" autocomplete="off">
+</div>
+
+<div class="card">
+  <h2>2. Διαιτολόγιο (πίνακας ημερών)</h2>
+  <p class="muted">Στο Word επίλεξε ολόκληρο τον πίνακα του διαιτολογίου (με τις επικεφαλίδες των ημερών και τα ονόματα των γευμάτων), αντίγραψέ τον και επικόλλησέ τον εδώ. Μετά μπορείς να διορθώσεις κάθε κελί.</p>
+  <textarea id="paste" rows="5" placeholder="Επικόλληση πίνακα από το Word ή το Excel…"></textarea>
+  <div class="row" style="margin-top:8px;align-items:center">
+    <div style="flex:0"><button id="parse" class="pri" style="padding:8px 14px;white-space:nowrap">Ανάλυση πίνακα</button></div>
+    <div style="flex:0"><button id="sample" style="white-space:nowrap">Δοκιμή με παράδειγμα</button></div>
+    <div style="flex:0"><button id="transpose" style="white-space:nowrap" title="Αν οι ημέρες είναι σε γραμμές και τα γεύματα σε στήλες">↻ Αντιστροφή γραμμών/στηλών</button></div>
+    <div id="pmsg" class="muted" style="flex:1"></div>
+  </div>
+  <div class="scroll"><table id="grid"></table></div>
+  <div class="row" style="margin-top:8px"><div style="flex:0"><button id="addDay" style="white-space:nowrap">＋ Ημέρα</button></div><div style="flex:0"><button id="addMeal" style="white-space:nowrap">＋ Γεύμα</button></div></div>
+  <label for="dietFile">Αρχείο διαιτολογίου για τον πελάτη (PDF ή εικόνα, προαιρετικά)</label>
+  <input type="file" id="dietFile" accept="application/pdf,image/*">
+</div>
+
+<div class="card">
+  <h2>3. Μέτρηση στο γραφείο (προαιρετικά)</h2>
+  <p class="muted">Ο πελάτης θα τη βλέπει αλλά δεν μπορεί να την αλλάξει. Η επόμενη θα έρθει με το επόμενο αρχείο, μετά τον επανέλεγχο.</p>
+  <div class="row">
+    <div><label for="bd">Ημερομηνία μέτρησης</label><input type="date" id="bd"></div>
+    <div><label for="bw">Βάρος (kg)</label><input id="bw" inputmode="decimal"></div>
+    <div><label for="bf">Λίπος (%)</label><input id="bf" inputmode="decimal"></div>
+    <div><label for="bm">Μυϊκή μάζα (kg)</label><input id="bm" inputmode="decimal"></div>
+    <div><label for="bh">Νερό (%)</label><input id="bh" inputmode="decimal"></div>
+    <div><label for="bv">Σπλαχνικό λίπος</label><input id="bv" inputmode="decimal"></div>
+  </div>
+  <label for="bn">Σημείωση προς τον πελάτη (προαιρετικά)</label>
+  <input id="bn" autocomplete="off">
+  <label for="bfile">Ανάλυση σύστασης σώματος (PDF ή εικόνα, προαιρετικά)</label>
+  <input type="file" id="bfile" accept="application/pdf,image/*">
+</div>
+
+<div class="card">
+  <h2>4. Επόμενο ραντεβού (προαιρετικά)</h2>
+  <div class="row">
+    <div><label for="ad">Ημερομηνία και ώρα</label><input type="datetime-local" id="ad"></div>
+    <div><label for="ap">Τόπος</label><input id="ap" autocomplete="off"></div>
+    <div><label for="an">Σημείωση</label><input id="an" autocomplete="off"></div>
+  </div>
+</div>
+
+<div class="card">
+  <button id="make" class="pri">Δημιουργία αρχείου για τον πελάτη</button>
+  <div id="result"></div>
+  <div class="warn"><b>Προσοχή:</b> το αρχείο περιέχει δεδομένα υγείας του πελάτη (διαιτολόγιο, μέτρηση). Στείλ' το μόνο στον ίδιο τον πελάτη, με τον τρόπο που έχετε συμφωνήσει (π.χ. email ή μήνυμα). Το ίδιο αρχείο δεν μπορεί να εισαχθεί δύο φορές στην ίδια συσκευή.</div>
+</div>
+</main>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const uid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+const pad = n => String(n).padStart(2, '0');
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+const parseNum = s => { const v = parseFloat(String(s || '').replace(',', '.')); return isNaN(v) ? null : v; };
+
+// G.days: επικεφαλίδες ημερών, G.meals: ονόματα γευμάτων, G.cells[γεύμα][ημέρα]
+let G = { days: [], meals: [], cells: [] };
+const clean = t => String(t == null ? '' : t).replace(/\s*\n\s*/g, ' ').replace(/\s{2,}/g, ' ').trim();
+
+function render() {
+  const t = $('#grid');
+  if (!G.days.length || !G.meals.length) { t.innerHTML = '<tr><td class="muted" style="padding:14px;min-width:0">Δεν υπάρχει πίνακας ακόμη. Επικόλλησε έναν παραπάνω ή πάτα «Δοκιμή με παράδειγμα».</td></tr>'; return; }
+  let h = '<tr><th class="corner"></th>' + G.days.map((d, j) => '<th><div style="display:flex"><input data-k="day" data-j="' + j + '" value="' + esc(d) + '" aria-label="Ημέρα"><button class="x" data-del="day" data-j="' + j + '" title="Διαγραφή ημέρας">✕</button></div></th>').join('') + '</tr>';
+  G.meals.forEach((m, i) => {
+    h += '<tr><td class="lab"><div style="display:flex"><input data-k="meal" data-i="' + i + '" value="' + esc(m) + '" aria-label="Γεύμα"><button class="x" data-del="meal" data-i="' + i + '" title="Διαγραφή γεύματος">✕</button></div></td>';
+    G.days.forEach((d, j) => h += '<td><textarea data-k="cell" data-i="' + i + '" data-j="' + j + '" aria-label="' + esc(m + ' – ' + d) + '">' + esc(G.cells[i][j] || '') + '</textarea></td>');
+    h += '</tr>';
+  });
+  t.innerHTML = h;
+}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+document.addEventListener('input', e => {
+  const k = e.target.dataset.k; if (!k) return;
+  const i = +e.target.dataset.i, j = +e.target.dataset.j;
+  if (k === 'day') G.days[j] = e.target.value; else if (k === 'meal') G.meals[i] = e.target.value; else if (k === 'cell') G.cells[i][j] = e.target.value;
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-del]'); if (!b) return;
+  if (b.dataset.del === 'day') { const j = +b.dataset.j; G.days.splice(j, 1); G.cells.forEach(r => r.splice(j, 1)); }
+  else { const i = +b.dataset.i; G.meals.splice(i, 1); G.cells.splice(i, 1); }
+  render();
+});
+$('#addDay').onclick = () => { if (!G.meals.length) G.meals.push('Γεύμα'), G.cells.push([]); G.days.push((G.days.length + 1) + 'Η ΗΜΕΡΑ'); G.cells.forEach(r => r.push('')); render(); };
+$('#addMeal').onclick = () => { if (!G.days.length) G.days.push('1Η ΗΜΕΡΑ'); G.meals.push('Νέο γεύμα'); G.cells.push(G.days.map(() => '')); render(); };
+$('#transpose').onclick = () => {
+  if (!G.days.length || !G.meals.length) return;
+  const d = G.meals, m = G.days, c = m.map((_, j) => d.map((__, i) => G.cells[i][j] || ''));
+  G = { days: d, meals: m, cells: c }; render();
+};
+
+function parseTable(text) {
+  const lines = text.replace(/\r/g, '').split('\n').filter(l => l.trim() !== '');
+  const rows = lines.map(l => l.split('\t').map(clean));
+  if (rows.length < 2) return null;
+  const width = Math.max(...rows.map(r => r.length));
+  rows.forEach(r => { while (r.length < width) r.push(''); });
+  if (width < 2) return null;
+  const days = rows[0].slice(1), meals = rows.slice(1).map(r => r[0]);
+  const cells = rows.slice(1).map(r => r.slice(1));
+  return { days, meals, cells };
+}
+$('#parse').onclick = () => {
+  const r = parseTable($('#paste').value);
+  const msg = $('#pmsg'); msg.className = 'muted';
+  if (!r) { msg.className = 'err'; msg.textContent = 'Δεν αναγνωρίστηκε πίνακας. Αντίγραψε ολόκληρο τον πίνακα (πάνω αριστερά ➜ κάτω δεξιά) από το Word.'; return; }
+  G = r; render();
+  msg.textContent = 'Βρέθηκαν ' + r.days.length + ' ημέρες και ' + r.meals.length + ' γεύματα. Έλεγξε τον πίνακα· αν είναι ανάποδα, πάτα «Αντιστροφή».';
+};
+$('#sample').onclick = () => {
+  G = {
+    days: ['1Η ΗΜΕΡΑ', '2Η ΗΜΕΡΑ', '3Η ΗΜΕΡΑ'],
+    meals: ['ΠΡΩΙΝΟ 10:00', 'ΜΕΣΗΜΕΡΙΑΝΟ 13:00', 'ΑΠΟΓΕΥΜΑ 17:00', 'ΒΡΑΔΙΝΟ 20:00'],
+    cells: [
+      ['1 φλιτζ. φυτικό γάλα με 4 κ.σ. βρώμη και 1 κ.γλ. μέλι', '2 φέτες ψωμί ολικής με τυρί 5% και ντομάτα', '1 φλιτζ. φυτικό γάλα με 4 κ.σ. βρώμη'],
+      ['Κοτόπουλο ψητό, 5-6 κ.σ. καστανό ρύζι, σαλάτα', '2 μικρά μοσχαρίσια μπιφτέκια ψητά, σαλάτα', 'Όσπρια (1 μερίδα), σαλάτα'],
+      ['1-2 φρούτα με 4-5 καρύδια', '1 γιαούρτι 2% με φρούτο', '1-2 φρούτα με 4-5 καρύδια'],
+      ['Σολωμός 120 γρ., σαλάτα, 2 παξιμαδάκια', 'Ομελέτα (2 αυγά + λαχανικά)', 'Τόνος 120 γρ., σαλάτα']
+    ]
+  };
+  render(); $('#pmsg').textContent = 'Παράδειγμα (δεν αφορά πραγματικό πρόγραμμα).';
+};
+$('#bd').value = today();
+
+const readFile = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(f); });
+
+$('#make').onclick = async () => {
+  const out = $('#result'); out.innerHTML = '';
+  const fail = m => { out.innerHTML = '<p class="err">' + esc(m) + '</p>'; };
+  const hasPlan = G.days.length && G.meals.length;
+  const w = { weight: parseNum($('#bw').value), fat: parseNum($('#bf').value), muscle: parseNum($('#bm').value), water: parseNum($('#bh').value), visceral: parseNum($('#bv').value) };
+  const bfile = $('#bfile').files[0], dfile = $('#dietFile').files[0], ad = $('#ad').value;
+  const hasBody = Object.values(w).some(v => v != null) || bfile;
+  if (!hasPlan && !hasBody && !ad) return fail('Συμπλήρωσε τουλάχιστον ένα από: πρόγραμμα, μέτρηση, ραντεβού.');
+  if (hasBody && !$('#bd').value) return fail('Βάλε ημερομηνία μέτρησης.');
+  if (hasPlan) {
+    const names = G.meals.map(m => clean(m)); if (names.some(n => !n)) return fail('Κάθε γεύμα χρειάζεται όνομα.');
+    if (G.days.some(d => !clean(d))) return fail('Κάθε ημέρα χρειάζεται επικεφαλίδα.');
+  }
+  for (const f of [bfile, dfile]) if (f && f.size > 15 * 1024 * 1024) return fail('Το αρχείο «' + f.name + '» είναι πολύ μεγάλο (πάνω από 15 MB).');
+  const pkg = { app: 'programma-mou-package', v: 1, id: uid(), issued: today(), client: clean($('#client').value), files: {} };
+  if (hasPlan) {
+    const meals = G.meals.map(m => ({ id: uid(), name: clean(m) }));
+    pkg.plan = { meals, days: G.days.map((d, j) => ({ label: clean(d), cells: Object.fromEntries(meals.map((m, i) => [m.id, clean(G.cells[i][j] || '')])) })) };
+    if (dfile) { pkg.files.diet = { name: dfile.name, type: dfile.type, data: await readFile(dfile) }; pkg.dietFile = 'diet'; }
+  }
+  if (hasBody) {
+    pkg.body = { date: $('#bd').value, ...w, note: clean($('#bn').value) };
+    if (bfile) { pkg.files.body = { name: bfile.name, type: bfile.type, data: await readFile(bfile) }; pkg.body.fileId = 'body'; }
+  }
+  if (ad) pkg.appt = { dt: ad, place: clean($('#ap').value), note: clean($('#an').value) };
+  const json = JSON.stringify(pkg);
+  const name = 'programma-' + today() + '.json';
+  const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  const parts = []; if (pkg.plan) parts.push(pkg.plan.days.length + ' ημέρες × ' + pkg.plan.meals.length + ' γεύματα'); if (pkg.body) parts.push('μέτρηση ' + pkg.body.date); if (pkg.appt) parts.push('ραντεβού');
+  out.innerHTML = '<div class="ok"><b>Το αρχείο «' + esc(name) + '» δημιουργήθηκε</b> (' + esc(parts.join(' · ')) + ', ' + Math.round(json.length / 1024) + ' KB).<ol class="steps"><li>Στείλ\' το στον πελάτη.</li><li>Στην εφαρμογή του: καρτέλα <b>Πρόγραμμα → Εισαγωγή αρχείου από το γραφείο</b>.</li></ol></div>';
+};
+render();
+</script>
+</body>
+</html>
