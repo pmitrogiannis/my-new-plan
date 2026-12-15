@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<title>Το πρόγραμμά μου</title>
+<meta name="claude:search" content="Εφαρμογή αυτοπαρακολούθησης διατροφής για κινητό, στα ελληνικά. Ο χρήστης επισυνάπτει το διαιτολόγιο και την ανάλυση σύστασης σώματος, καταγράφει ανά γεύμα αν το τήρησε, το αντικατέστησε ή το παρέλειψε, σημειώνει άσκηση και βλέπει το επόμενο ραντεβού με υπενθύμιση ημερολογίου. Τα δεδομένα μένουν στη συσκευή. Μοιάζει με ημερολόγιο διατροφής και food diary app.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f7d6d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Πρόγραμμά μου">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#f5f6f3; --card:#ffffff; --ink:#1d2b28; --muted:#68776f; --line:#e1e6e1;
+  --pri:#2f7d6d; --pri-ink:#ffffff; --pri-soft:#e3f1ed;
+  --sub:#3d6fa5; --sub-soft:#e6eef7;
+  --skip:#6b7280; --skip-soft:#eceef0;
+  --warn:#8a5a00; --warn-soft:#fdf3d9;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#121817; --card:#1b2422; --ink:#e8efec; --muted:#97a8a1; --line:#2b3835;
+    --pri:#4fb39e; --pri-ink:#07201a; --pri-soft:#1c3530;
+    --sub:#7aa7d8; --sub-soft:#1c2c3d;
+    --skip:#a0a8b0; --skip-soft:#272d31;
+    --warn:#f0c46a; --warn-soft:#3a2f12;
+  }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+#app{max-width:560px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 14px 14px}
+h1{font-size:1.35rem;margin:4px 0 2px}
+h2{font-size:1.05rem;margin:0 0 8px}
+h3{font-size:.95rem;margin:14px 0 6px}
+p{margin:0 0 8px}
+.muted{color:var(--muted);font-size:.9rem}
+.small{font-size:.82rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px}
+.row{display:flex;gap:8px;align-items:center}
+.row.wrap{flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.between{justify-content:space-between}
+label{display:block;font-size:.85rem;color:var(--muted);margin:10px 0 4px}
+input[type=text],input[type=number],input[type=date],input[type=datetime-local],input[type=email],textarea,select{
+  width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 11px;min-height:44px}
+textarea{min-height:70px;resize:vertical}
+input[type=range]{width:100%;accent-color:var(--pri);min-height:32px}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--pri);outline-offset:0}
+button,.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
+button.pri,.btn.pri{background:var(--pri);color:var(--pri-ink);border-color:var(--pri);font-weight:600}
+button.ghost{background:transparent}
+button.danger{color:var(--ink);border-color:var(--line)}
+button.link{border:0;background:none;color:var(--pri);padding:6px 4px;min-height:36px;text-decoration:underline}
+button.full{width:100%}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+.seg button{padding:8px 4px;font-size:.88rem;flex-direction:column;gap:0;line-height:1.2}
+.seg button .ic{font-size:1.1rem}
+.seg button[aria-pressed=true].ok{background:var(--pri-soft);border-color:var(--pri);color:var(--pri);font-weight:600}
+.seg button[aria-pressed=true].sub{background:var(--sub-soft);border-color:var(--sub);color:var(--sub);font-weight:600}
+.seg button[aria-pressed=true].skip{background:var(--skip-soft);border-color:var(--skip);color:var(--skip);font-weight:600}
+.meal-name{font-weight:650}
+.plan{color:var(--muted);font-size:.9rem;white-space:pre-wrap;margin-top:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border-radius:999px;padding:7px 12px;min-height:38px;font-size:.9rem}
+.chip[aria-pressed=true]{background:var(--pri-soft);border-color:var(--pri);color:var(--pri);font-weight:600}
+.banner{border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:.92rem}
+.banner.info{background:var(--pri-soft);color:var(--ink);border:1px solid var(--pri)}
+.banner.warn{background:var(--warn-soft);color:var(--warn);border:1px solid var(--warn)}
+.progress{height:6px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:8px}
+.progress>i{display:block;height:100%;background:var(--pri)}
+.item{border-top:1px solid var(--line);padding:10px 0}
+.item:first-child{border-top:0}
+.tag{display:inline-block;font-size:.75rem;padding:2px 8px;border-radius:99px;background:var(--pri-soft);color:var(--pri);margin-right:4px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:.92rem}
+.kv b{font-weight:600}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav .in{display:flex;width:100%;max-width:560px}
+nav button{flex:1;border:0;background:none;border-radius:0;flex-direction:column;gap:1px;font-size:.72rem;padding:8px 2px;min-height:58px;color:var(--muted)}
+nav button .ic{font-size:1.3rem;line-height:1}
+nav button[aria-current=page]{color:var(--pri);font-weight:700}
+.daynav{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.daynav .t{flex:1;text-align:center;font-weight:650;text-transform:capitalize}
+.daynav button{min-width:44px;padding:8px}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.modal{background:var(--card);width:100%;max-width:560px;max-height:90vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px calc(16px) calc(16px + env(safe-area-inset-bottom))}
+.modal img{max-width:100%;height:auto;border-radius:8px}
+pre.sum{white-space:pre-wrap;word-wrap:break-word;font:.85rem/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;margin:8px 0}
+svg.chart{width:100%;height:auto;display:block}
+svg.chart .ln{stroke:var(--pri);fill:none;stroke-width:2}
+svg.chart .pt{fill:var(--pri)}
+svg.chart text{fill:var(--muted);font-size:10px}
+svg.chart .gl{stroke:var(--line);stroke-width:1}
+.hidden-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+#printArea{display:none}
+@media print{
+  body>*:not(#printArea){display:none!important}
+  #printArea{display:block;white-space:pre-wrap;font:12pt/1.5 system-ui,sans-serif;color:#000;background:#fff;padding:0}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<nav aria-label="Κύρια πλοήγηση"><div class="in" id="nav"></div></nav>
+<div id="modal"></div>
+<div id="printArea"></div>
+
+<script>
+'use strict';
+/* =====================  ΡΥΘΜΙΣΕΙΣ ΓΡΑΦΕΙΟΥ (προαιρετικά)  =====================
+   Αν συμπληρώσεις εδώ τα στοιχεία σου, θα εμφανίζονται έτοιμα σε όλους τους πελάτες
+   (στην κεφαλίδα της σύνοψης και στη σελίδα «Ραντεβού»). Άφησέ τα κενά αν δεν τα θες. */
+const OFFICE = { name: '', email: '', phone: '' };
+/* ================================================================================ */
+
+/* ---------- βοηθητικά ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+const pad = n => String(n).padStart(2, '0');
+const dkey = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const parseKey = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (k, n) => { const d = parseKey(k); d.setDate(d.getDate() + n); return dkey(d); };
+const todayKey = () => dkey(new Date());
+const fmtLong = k => parseKey(k).toLocaleDateString('el-GR', { weekday: 'long', day: 'numeric', month: 'long' });
+const fmtShort = k => parseKey(k).toLocaleDateString('el-GR', { day: 'numeric', month: 'short' });
+const fmtFull = k => parseKey(k).toLocaleDateString('el-GR', { day: 'numeric', month: 'long', year: 'numeric' });
+const parseNum = s => { const v = parseFloat(String(s ?? '').replace(',', '.')); return isNaN(v) ? null : v; };
+const nf = (v, d = 1) => v == null ? '–' : Number(v).toLocaleString('el-GR', { maximumFractionDigits: d });
+const MEAL_STATUS = { ok: 'Το τήρησα', sub: 'Το αντικατέστησα', skip: 'Το παρέλειψα' };
+
+/* ---------- αποθήκευση (localStorage για δεδομένα, IndexedDB για αρχεία) ---------- */
+const KEY = 'dietApp.v1';
+const defaults = () => ({
+  v: 1,
+  settings: {
+    clientName: '', officeName: OFFICE.name, officeEmail: OFFICE.email, officePhone: OFFICE.phone,
+    meals: ['Πρωινό', 'Δεκατιανό', 'Μεσημεριανό', 'Απογευματινό', 'Βραδινό'].map(n => ({ id: uid(), name: n, plan: '' })),
+    lastSent: ''
+  },
+  appt: null,            // {dt:'YYYY-MM-DDTHH:MM', place:'', note:''}
+  logs: {},              // 'YYYY-MM-DD': { m:{[mealId]:{s,t,n}}, note }
+  workouts: [],          // {id,date,type,min,rpe,note}
+  body: [],              // {id,date,weight,fat,muscle,water,visceral,note,fileId}
+  files: []              // {id,kind:'diet'|'body',name,type,size,added}
+});
+let persistOK = true;
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) { const o = JSON.parse(raw); const d = defaults(); return { ...d, ...o, settings: { ...d.settings, ...(o.settings || {}) } }; }
+  } catch (e) { /* αγνόησε */ }
+  return defaults();
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); persistOK = true; } catch (e) { persistOK = false; }
+}
+function probeStorage() {
+  try { localStorage.setItem('_p', '1'); localStorage.removeItem('_p'); return true; } catch (e) { return false; }
+}
+const idb = {
+  db: null, mem: new Map(),
+  open() {
+    return new Promise(res => {
+      try {
+        const r = indexedDB.open('dietAppFiles', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('f');
+        r.onsuccess = () => { this.db = r.result; res(); };
+        r.onerror = () => res();
+        r.onblocked = () => res();
+      } catch (e) { res(); }
+    });
+  },
+  put(id, blob) {
+    this.mem.set(id, blob);
+    return new Promise(res => {
+      if (!this.db) return res();
+      try { const t = this.db.transaction('f', 'readwrite'); t.objectStore('f').put(blob, id); t.oncomplete = () => res(); t.onerror = () => res(); t.onabort = () => res(); } catch (e) { res(); }
+    });
+  },
+  get(id) {
+    if (this.mem.has(id)) return Promise.resolve(this.mem.get(id));
+    return new Promise(res => {
+      if (!this.db) return res(null);
+      try { const q = this.db.transaction('f').objectStore('f').get(id); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch (e) { res(null); }
+    });
+  },
+  del(id) {
+    this.mem.delete(id);
+    return new Promise(res => {
+      if (!this.db) return res();
+      try { const t = this.db.transaction('f', 'readwrite'); t.objectStore('f').delete(id); t.oncomplete = () => res(); t.onerror = () => res(); } catch (e) { res(); }
+    });
+  },
+  clear() {
+    this.mem.clear();
+    return new Promise(res => {
+      if (!this.db) return res();
+      try { const t = this.db.transaction('f', 'readwrite'); t.objectStore('f').clear(); t.oncomplete = () => res(); t.onerror = () => res(); } catch (e) { res(); }
+    });
+  }
+};
+let askedPersist = false;
+function askPersist() {
+  if (askedPersist) return; askedPersist = true;
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (e) {}
+}
+
+/* ---------- κατάσταση ---------- */
+let S = load();
+const ui = { tab: 'today', day: todayKey(), wType: '', sumFrom: '', sumTo: '', sumText: '', installDismissed: false };
+const TABS = [
+  ['today', '🍽️', 'Σήμερα'], ['plan', '📋', 'Πρόγραμμα'], ['body', '⚖️', 'Σώμα'],
+  ['move', '🏃', 'Άσκηση'], ['appt', '📅', 'Ραντεβού']
+];
+const WTYPES = ['Περπάτημα', 'Τρέξιμο', 'Ποδήλατο', 'Βάρη / ενδυνάμωση', 'Κολύμβηση', 'Γυμναστήριο / group', 'Άλλο'];
+
+/* ---------- μικρά UI εργαλεία ---------- */
+function openModal(html) {
+  $('#modal').innerHTML = '<div class="modal-bg" data-act="close-modal"><div class="modal" role="dialog" aria-modal="true" data-stop="1">' + html + '</div></div>';
+}
+function closeModal() { const old = $('#modal').querySelector('img[data-blob]'); if (old) try { URL.revokeObjectURL(old.src); } catch (e) {} $('#modal').innerHTML = ''; }
+function confirmBox(msg, okLabel = 'Ναι') {
+  return new Promise(res => {
+    openModal('<p>' + esc(msg) + '</p><div class="row" style="margin-top:12px"><button class="grow" id="cNo">Άκυρο</button><button class="grow pri" id="cYes">' + esc(okLabel) + '</button></div>');
+    $('#cNo').onclick = () => { closeModal(); res(false); };
+    $('#cYes').onclick = () => { closeModal(); res(true); };
+  });
+}
+function toast(msg) {
+  const t = document.createElement('div');
+  t.textContent = msg;
+  t.style.cssText = 'position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1d2b28;color:#fff;padding:10px 16px;border-radius:99px;z-index:30;font-size:.9rem;max-width:90%;text-align:center';
+  document.body.appendChild(t); setTimeout(() => t.remove(), 2200);
+}
+function download(name, content, mime) {
+  const blob = content instanceof Blob ? content : new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); toast('Αντιγράφηκε'); return true; } catch (e) { toast('Δεν επιτράπηκε η αντιγραφή. Επίλεξε το κείμενο και αντίγραψέ το.'); return false; }
+}
+const mealName = id => { const m = S.settings.meals.find(x => x.id === id); return m ? m.name : ''; };
+
+/* ---------- ραντεβού ---------- */
+function apptInfo() {
+  if (!S.appt || !S.appt.dt) return null;
+  const d = new Date(S.appt.dt); if (isNaN(d)) return null;
+  const now = new Date();
+  const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+  const time = d.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' });
+  const when = d.toLocaleDateString('el-GR', { weekday: 'long', day: 'numeric', month: 'long' }) + ', ' + time;
+  let rel;
+  if (days < 0) rel = 'Το ραντεβού έχει περάσει'; else if (days === 0) rel = (d < now ? 'Το ραντεβού ήταν σήμερα' : 'Σήμερα στις ' + time); else if (days === 1) rel = 'Αύριο στις ' + time; else rel = 'Σε ' + days + ' ημέρες';
+  return { d, days, when, rel, time };
+}
+function makeICS() {
+  const a = S.appt, d = new Date(a.dt), end = new Date(d.getTime() + 45 * 60000);
+  const f = x => x.getUTCFullYear() + pad(x.getUTCMonth() + 1) + pad(x.getUTCDate()) + 'T' + pad(x.getUTCHours()) + pad(x.getUTCMinutes()) + '00Z';
+  const t = s => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  const title = 'Ραντεβού διατροφής' + (S.settings.officeName ? ' – ' + S.settings.officeName : '');
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Programma mou//EL', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',
+    'UID:' + uid() + '@programma-mou', 'DTSTAMP:' + f(new Date()), 'DTSTART:' + f(d), 'DTEND:' + f(end),
+    'SUMMARY:' + t(title), 'LOCATION:' + t(a.place), 'DESCRIPTION:' + t((a.note || '') + (a.note ? '\n' : '') + 'Φέρε τη σύνοψη από την εφαρμογή.'),
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Ραντεβού αύριο', 'TRIGGER:-P1D', 'END:VALARM',
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Ραντεβού σε 2 ώρες', 'TRIGGER:-PT2H', 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+}
+
+/* ---------- γράφημα ---------- */
+function chart(points, unit) {
+  if (points.length < 2) return '<p class="muted small">Χρειάζονται τουλάχιστον 2 μετρήσεις για να σχεδιαστεί γράφημα.</p>';
+  const W = 320, H = 150, p = { l: 38, r: 12, t: 12, b: 24 };
+  const xs = points.map(q => parseKey(q.k).getTime()), ys = points.map(q => q.v);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs);
+  let y0 = Math.min(...ys), y1 = Math.max(...ys);
+  if (y0 === y1) { y0 -= 1; y1 += 1; }
+  const padY = (y1 - y0) * 0.15; y0 -= padY; y1 += padY;
+  const X = x => p.l + (x1 === x0 ? 0 : (x - x0) / (x1 - x0)) * (W - p.l - p.r);
+  const Y = y => H - p.b - (y - y0) / (y1 - y0) * (H - p.t - p.b);
+  const path = points.map((q, i) => (i ? 'L' : 'M') + X(xs[i]).toFixed(1) + ' ' + Y(q.v).toFixed(1)).join(' ');
+  const dots = points.map((q, i) => '<circle class="pt" cx="' + X(xs[i]).toFixed(1) + '" cy="' + Y(q.v).toFixed(1) + '" r="3.5"><title>' + esc(fmtShort(q.k) + ': ' + nf(q.v) + ' ' + unit) + '</title></circle>').join('');
+  const lblStart = '<text x="' + p.l + '" y="' + (H - 6) + '">' + esc(fmtShort(points[0].k)) + '</text>';
+  const lblEnd = '<text x="' + (W - p.r) + '" y="' + (H - 6) + '" text-anchor="end">' + esc(fmtShort(points[points.length - 1].k)) + '</text>';
+  const g = [y0 + padY, y1 - padY].map(v => '<line class="gl" x1="' + p.l + '" x2="' + (W - p.r) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '"/><text x="' + (p.l - 4) + '" y="' + (Y(v) + 3).toFixed(1) + '" text-anchor="end">' + nf(v) + '</text>').join('');
+  return '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Γράφημα εξέλιξης σε ' + esc(unit) + '">' + g + '<path class="ln" d="' + path + '"/>' + dots + lblStart + lblEnd + '</svg>';
+}
+
+/* ---------- σύνοψη για το ραντεβού ---------- */
+function buildSummary(from, to) {
+  const days = Object.keys(S.logs).filter(k => k >= from && k <= to).sort();
+  const tot = { ok: 0, sub: 0, skip: 0 }, byMeal = {}, subs = [], notes = [], skips = [];
+  days.forEach(k => {
+    const l = S.logs[k];
+    Object.entries(l.m || {}).forEach(([id, e]) => {
+      if (!e || !e.s) return;
+      const n = e.n || mealName(id) || 'Γεύμα';
+      tot[e.s]++; (byMeal[n] = byMeal[n] || { ok: 0, sub: 0, skip: 0 })[e.s]++;
+      if (e.s === 'sub') subs.push({ k, n, t: e.t || '' });
+      if (e.s === 'skip') skips.push({ k, n });
+    });
+    if (l.note) notes.push({ k, t: l.note });
+  });
+  const wo = S.workouts.filter(w => w.date >= from && w.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+  const body = S.body.filter(b => b.date >= from && b.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+  const n = tot.ok + tot.sub + tot.skip;
+  const L = [];
+  L.push('ΣΥΝΟΨΗ ΑΥΤΟΠΑΡΑΚΟΛΟΥΘΗΣΗΣ');
+  if (S.settings.clientName) L.push('Όνομα: ' + S.settings.clientName);
+  L.push('Περίοδος: ' + fmtFull(from) + ' – ' + fmtFull(to));
+  if (S.settings.officeName) L.push('Προς: ' + S.settings.officeName);
+  L.push('');
+  L.push('— ΓΕΥΜΑΤΑ —');
+  if (!n) L.push('Δεν υπάρχουν καταγραφές γευμάτων σε αυτή την περίοδο.');
+  else {
+    const pc = v => Math.round(v / n * 100) + '%';
+    L.push('Ημέρες με καταγραφή: ' + days.length + ' | Γεύματα που καταγράφηκαν: ' + n);
+    L.push('Το τήρησα: ' + tot.ok + ' (' + pc(tot.ok) + ')   Το αντικατέστησα: ' + tot.sub + ' (' + pc(tot.sub) + ')   Το παρέλειψα: ' + tot.skip + ' (' + pc(tot.skip) + ')');
+    L.push('Ανά γεύμα:');
+    Object.entries(byMeal).forEach(([m, c]) => L.push('  • ' + m + ': τήρησα ' + c.ok + ', αντικατέστησα ' + c.sub + ', παρέλειψα ' + c.skip));
+    if (subs.length) { L.push(''); L.push('Αντικαταστάσεις:'); subs.forEach(s => L.push('  • ' + fmtShort(s.k) + ' – ' + s.n + ': ' + (s.t || '(χωρίς περιγραφή)'))); }
+    if (skips.length) { L.push(''); L.push('Παραλείψεις: ' + skips.map(s => fmtShort(s.k) + ' ' + s.n).join(', ')); }
+  }
+  if (notes.length) { L.push(''); L.push('Σημειώσεις ημέρας:'); notes.forEach(x => L.push('  • ' + fmtShort(x.k) + ': ' + x.t)); }
+  L.push(''); L.push('— ΑΣΚΗΣΗ —');
+  if (!wo.length) L.push('Δεν υπάρχουν καταγραφές άσκησης σε αυτή την περίοδο.');
+  else {
+    const mins = wo.reduce((a, w) => a + (w.min || 0), 0), rp = wo.filter(w => w.rpe != null);
+    L.push('Συνεδρίες: ' + wo.length + ' | Συνολική διάρκεια: ' + mins + ' λεπτά' + (rp.length ? ' | Μέση ένταση (1–10): ' + nf(rp.reduce((a, w) => a + w.rpe, 0) / rp.length) : ''));
+    wo.forEach(w => L.push('  • ' + fmtShort(w.date) + ' – ' + w.type + ', ' + w.min + '΄' + (w.rpe != null ? ', ένταση ' + w.rpe + '/10' : '') + (w.note ? ' (' + w.note + ')' : '')));
+  }
+  L.push(''); L.push('— ΣΥΣΤΑΣΗ ΣΩΜΑΤΟΣ —');
+  if (!body.length) L.push('Δεν υπάρχουν νέες μετρήσεις σε αυτή την περίοδο.');
+  else {
+    body.forEach(b => {
+      const parts = [];
+      if (b.weight != null) parts.push('βάρος ' + nf(b.weight) + ' kg'); if (b.fat != null) parts.push('λίπος ' + nf(b.fat) + '%');
+      if (b.muscle != null) parts.push('μυϊκή μάζα ' + nf(b.muscle) + ' kg'); if (b.water != null) parts.push('νερό ' + nf(b.water) + '%');
+      if (b.visceral != null) parts.push('σπλαχνικό λίπος ' + nf(b.visceral));
+      L.push('  • ' + fmtShort(b.date) + ': ' + (parts.join(', ') || 'επισυνάφθηκε αρχείο') + (b.fileId ? ' [με επισυναπτόμενο αρχείο]' : ''));
+    });
+    const w = body.filter(b => b.weight != null);
+    if (w.length >= 2) { const d = w[w.length - 1].weight - w[0].weight; L.push('Μεταβολή βάρους στην περίοδο: ' + (d > 0 ? '+' : '') + nf(d) + ' kg'); }
+  }
+  L.push(''); L.push('Η σύνοψη βασίζεται σε αυτοκαταγραφή του ίδιου του ατόμου και χρησιμεύει ως βάση συζήτησης.');
+  return L.join('\n');
+}
+
+/* ---------- προβολές ---------- */
+function vToday() {
+  const k = ui.day, isToday = k === todayKey(), log = S.logs[k] || { m: {}, note: '' };
+  const meals = S.settings.meals;
+  const done = meals.filter(m => log.m && log.m[m.id] && log.m[m.id].s).length;
+  const ai = apptInfo();
+  let h = '<h1>Το πρόγραμμά μου</h1>';
+  if (ai && ai.days >= 0 && ai.days <= 2) h += '<div class="banner warn">📅 <b>' + esc(ai.rel) + '</b> έχεις ραντεβού. Πριν πας, φτιάξε τη σύνοψη από την καρτέλα «Ραντεβού».</div>';
+  else if (ai && ai.days > 2) h += '<div class="banner info">📅 Επόμενο ραντεβού: <b>' + esc(ai.when) + '</b> (' + esc(ai.rel.toLowerCase()) + ')</div>';
+  h += '<div class="daynav"><button data-act="day-prev" aria-label="Προηγούμενη ημέρα">‹</button><div class="t">' + esc(isToday ? 'Σήμερα, ' + fmtLong(k) : fmtLong(k)) + '</div><button data-act="day-next" aria-label="Επόμενη ημέρα"' + (isToday ? ' disabled' : '') + '>›</button></div>';
+  if (!isToday) h += '<p style="text-align:center"><button class="link" data-act="day-today">Μετάβαση στο σήμερα</button></p>';
+  if (!meals.length) h += '<div class="card"><p>Δεν έχεις ορίσει γεύματα. Πήγαινε στο «Πρόγραμμα» για να τα προσθέσεις.</p></div>';
+  h += '<div class="card"><div class="row between"><b>Γεύματα</b><span class="muted small">' + done + ' από ' + meals.length + ' καταγράφηκαν</span></div><div class="progress"><i style="width:' + (meals.length ? done / meals.length * 100 : 0) + '%"></i></div></div>';
+  meals.forEach(m => {
+    const e = (log.m && log.m[m.id]) || {};
+    h += '<div class="card" data-meal-card="' + m.id + '"><div class="meal-name">' + esc(m.name) + '</div>' + (m.plan ? '<div class="plan">' + esc(m.plan) + '</div>' : '') +
+      '<div class="seg" role="group" aria-label="' + esc(m.name) + '">' +
+      ['ok', 'sub', 'skip'].map(s => '<button class="' + s + '" data-act="meal" data-meal="' + m.id + '" data-v="' + s + '" aria-pressed="' + (e.s === s) + '"><span class="ic">' + { ok: '✓', sub: '⇄', skip: '–' }[s] + '</span>' + MEAL_STATUS[s] + '</button>').join('') + '</div>' +
+      (e.s === 'sub' ? '<label for="t-' + m.id + '">Με τι το αντικατέστησες;</label><input type="text" id="t-' + m.id + '" data-in="subtext" data-meal="' + m.id + '" value="' + esc(e.t || '') + '" placeholder="π.χ. τοστ με γαλοπούλα και φρούτο" autocomplete="off">' : '') + '</div>';
+  });
+  h += '<div class="card"><label for="dnote" style="margin-top:0">Σημείωση ημέρας (προαιρετικά)</label><textarea id="dnote" data-in="daynote" placeholder="π.χ. δύσκολη μέρα, έξοδος το βράδυ, πείνα το απόγευμα…">' + esc(log.note || '') + '</textarea></div>';
+  return h;
+}
+
+function vPlan() {
+  const files = S.files.filter(f => f.kind === 'diet');
+  let h = '<h1>Πρόγραμμα</h1><p class="muted">Επισύναψε το διαιτολόγιο που σου έδωσε ο/η διαιτολόγος σου (PDF ή φωτογραφία).</p>';
+  h += '<div class="card"><h2>Διαιτολόγιο</h2>';
+  if (!files.length) h += '<p class="muted">Δεν έχεις επισυνάψει ακόμη αρχείο.</p>';
+  files.forEach(f => h += fileRow(f));
+  h += '<label class="btn pri full" style="margin-top:10px">＋ Επισύναψη διαιτολογίου<input class="hidden-input" type="file" accept="application/pdf,image/*" multiple data-change="add-file" data-kind="diet"></label></div>';
+  h += '<div class="card"><h2>Τα γεύματά μου</h2><p class="muted small">Αυτά εμφανίζονται στην καρτέλα «Σήμερα». Μπορείς να αλλάξεις ονόματα, να προσθέσεις ή να αφαιρέσεις γεύματα, και να γράψεις τι προβλέπει το πρόγραμμα (προαιρετικά).</p>';
+  S.settings.meals.forEach(m => {
+    h += '<div class="item"><div class="row"><input type="text" class="grow" data-in="mealname" data-meal="' + m.id + '" value="' + esc(m.name) + '" aria-label="Όνομα γεύματος"><button data-act="del-slot" data-meal="' + m.id + '" aria-label="Διαγραφή γεύματος">🗑</button></div>' +
+      '<textarea data-in="mealplan" data-meal="' + m.id + '" placeholder="Τι προβλέπει το πρόγραμμα για αυτό το γεύμα (προαιρετικά)" aria-label="Πρόγραμμα γεύματος" style="margin-top:6px;min-height:56px">' + esc(m.plan || '') + '</textarea></div>';
+  });
+  h += '<button class="full" data-act="add-slot" style="margin-top:8px">＋ Προσθήκη γεύματος</button></div>';
+  return h;
+}
+
+function fileRow(f) {
+  return '<div class="item row"><div class="grow"><div style="overflow-wrap:anywhere">' + (f.type === 'application/pdf' ? '📄 ' : '🖼️ ') + esc(f.name) + '</div><div class="muted small">' + esc(fmtShort(f.added)) + ' · ' + nf(f.size / 1024, 0) + ' KB</div></div>' +
+    '<button data-act="open-file" data-id="' + f.id + '">Άνοιγμα</button><button data-act="del-file" data-id="' + f.id + '" aria-label="Διαγραφή αρχείου">🗑</button></div>';
+}
+
+function vBody() {
+  const rows = [...S.body].sort((a, b) => b.date.localeCompare(a.date));
+  const ser = key => [...S.body].filter(b => b[key] != null).sort((a, b) => a.date.localeCompare(b.date)).map(b => ({ k: b.date, v: b[key] }));
+  let h = '<h1>Σύσταση σώματος</h1><p class="muted">Επισύναψε την ανάλυση (εκτύπωση ή φωτογραφία) και, αν θες, γράψε τις βασικές τιμές για να δεις την εξέλιξη.</p>';
+  h += '<div class="card"><h2>Νέα μέτρηση</h2><form data-form="body"><label for="bd" style="margin-top:0">Ημερομηνία</label><input type="date" id="bd" value="' + todayKey() + '" max="' + todayKey() + '" required>' +
+    '<div class="row"><div class="grow"><label for="bw">Βάρος (kg)</label><input type="text" inputmode="decimal" id="bw" placeholder="π.χ. 78,4"></div><div class="grow"><label for="bf">Λίπος (%)</label><input type="text" inputmode="decimal" id="bf" placeholder="π.χ. 27,5"></div></div>' +
+    '<div class="row"><div class="grow"><label for="bm">Μυϊκή μάζα (kg)</label><input type="text" inputmode="decimal" id="bm"></div><div class="grow"><label for="bh">Νερό (%)</label><input type="text" inputmode="decimal" id="bh"></div></div>' +
+    '<label for="bv">Σπλαχνικό λίπος (δείκτης)</label><input type="text" inputmode="decimal" id="bv">' +
+    '<label for="bn">Σημείωση</label><input type="text" id="bn" autocomplete="off">' +
+    '<label>Αρχείο ανάλυσης (PDF ή φωτογραφία)</label><label class="btn full" for="bfile">📎 Επιλογή αρχείου</label><input class="hidden-input" type="file" id="bfile" accept="application/pdf,image/*" data-change="pick-body"><div class="muted small" id="bfname"></div>' +
+    '<button class="pri full" type="submit" style="margin-top:14px">Αποθήκευση μέτρησης</button></form></div>';
+  h += '<div class="card"><h2>Εξέλιξη βάρους</h2>' + chart(ser('weight'), 'kg') + '</div>';
+  if (ser('fat').length >= 2) h += '<div class="card"><h2>Εξέλιξη λίπους</h2>' + chart(ser('fat'), '%') + '</div>';
+  if (ser('muscle').length >= 2) h += '<div class="card"><h2>Εξέλιξη μυϊκής μάζας</h2>' + chart(ser('muscle'), 'kg') + '</div>';
+  h += '<div class="card"><h2>Ιστορικό</h2>';
+  if (!rows.length) h += '<p class="muted">Δεν υπάρχουν μετρήσεις ακόμη.</p>';
+  rows.forEach(b => {
+    const p = [];
+    if (b.weight != null) p.push('Βάρος: <b>' + nf(b.weight) + ' kg</b>'); if (b.fat != null) p.push('Λίπος: <b>' + nf(b.fat) + '%</b>');
+    if (b.muscle != null) p.push('Μυϊκή μάζα: <b>' + nf(b.muscle) + ' kg</b>'); if (b.water != null) p.push('Νερό: <b>' + nf(b.water) + '%</b>');
+    if (b.visceral != null) p.push('Σπλαχνικό λίπος: <b>' + nf(b.visceral) + '</b>');
+    h += '<div class="item"><div class="row between"><b>' + esc(fmtFull(b.date)) + '</b><button data-act="del-body" data-id="' + b.id + '" aria-label="Διαγραφή μέτρησης">🗑</button></div>' + (p.length ? '<div class="small">' + p.join(' · ') + '</div>' : '') + (b.note ? '<div class="muted small">' + esc(b.note) + '</div>' : '') +
+      (b.fileId ? '<button style="margin-top:6px" data-act="open-file" data-id="' + b.fileId + '">📎 Άνοιγμα αρχείου ανάλυσης</button>' : '') + '</div>';
+  });
+  return h + '</div>';
+}
+
+function vMove() {
+  const rows = [...S.workouts].sort((a, b) => b.date.localeCompare(a.date) || 0);
+  const wkFrom = addDays(todayKey(), -6), week = S.workouts.filter(w => w.date >= wkFrom);
+  let h = '<h1>Άσκηση</h1>';
+  h += '<div class="card"><div class="row between"><b>Τελευταίες 7 ημέρες</b><span>' + week.length + ' συνεδρίες · ' + week.reduce((a, w) => a + w.min, 0) + ' λεπτά</span></div></div>';
+  h += '<div class="card"><h2>Νέα καταγραφή</h2><form data-form="move"><label style="margin-top:0">Είδος</label><div class="chips" id="wchips">' +
+    WTYPES.map(t => '<button type="button" class="chip" data-act="wtype" data-v="' + esc(t) + '" aria-pressed="' + (ui.wType === t) + '">' + esc(t) + '</button>').join('') + '</div>' +
+    '<label for="wo">Αν επέλεξες «Άλλο», γράψε ποιο</label><input type="text" id="wo" autocomplete="off">' +
+    '<div class="row"><div class="grow"><label for="wd">Ημερομηνία</label><input type="date" id="wd" value="' + todayKey() + '" max="' + todayKey() + '" required></div><div class="grow"><label for="wm">Διάρκεια (λεπτά)</label><input type="number" id="wm" min="1" max="600" inputmode="numeric" required></div></div>' +
+    '<label for="wr">Πόσο έντονη ήταν; (προαιρετικά) <b id="wrv">δεν έχει οριστεί</b></label><input type="range" id="wr" min="1" max="10" value="5" data-touched="0">' +
+    '<div class="row between muted small"><span>1 πολύ ελαφριά</span><span>10 μέγιστη προσπάθεια</span></div>' +
+    '<label for="wn">Σημείωση</label><input type="text" id="wn" autocomplete="off">' +
+    '<button class="pri full" type="submit" style="margin-top:14px">Αποθήκευση άσκησης</button></form></div>';
+  h += '<div class="card"><h2>Ιστορικό</h2>';
+  if (!rows.length) h += '<p class="muted">Δεν υπάρχουν καταγραφές ακόμη.</p>';
+  rows.forEach(w => h += '<div class="item row"><div class="grow"><b>' + esc(w.type) + '</b> · ' + w.min + '΄' + (w.rpe != null ? ' · ένταση ' + w.rpe + '/10' : '') + '<div class="muted small">' + esc(fmtLong(w.date)) + (w.note ? ' · ' + esc(w.note) : '') + '</div></div><button data-act="del-workout" data-id="' + w.id + '" aria-label="Διαγραφή">🗑</button></div>');
+  return h + '</div>';
+}
+const rpeLabel = v => v <= 2 ? 'πολύ ελαφριά' : v <= 4 ? 'ελαφριά' : v <= 6 ? 'μέτρια' : v <= 8 ? 'έντονη' : 'πολύ έντονη';
+
+function vAppt() {
+  const ai = apptInfo(), a = S.appt || {};
+  if (!ui.sumFrom) ui.sumFrom = S.settings.lastSent || addDays(todayKey(), -13);
+  if (!ui.sumTo) ui.sumTo = todayKey();
+  let h = '<h1>Ραντεβού & σύνοψη</h1>';
+  h += '<div class="card"><h2>Επόμενο ραντεβού</h2>';
+  if (ai) h += '<div class="banner ' + (ai.days >= 0 && ai.days <= 2 ? 'warn' : 'info') + '"><b>' + esc(ai.when) + '</b><br>' + esc(ai.rel) + (a.place ? '<br>📍 ' + esc(a.place) : '') + (a.note ? '<br>' + esc(a.note) : '') + '</div>' +
+    '<button class="pri full" data-act="ics">📅 Προσθήκη στο ημερολόγιο (με υπενθύμιση)</button><p class="muted small" style="margin-top:6px">Το ημερολόγιο του κινητού θα σε ειδοποιήσει 1 ημέρα και 2 ώρες πριν.</p>';
+  h += '<form data-form="appt"><label for="ad">Ημερομηνία και ώρα</label><input type="datetime-local" id="ad" value="' + esc(a.dt || '') + '" required>' +
+    '<label for="ap">Τόπος</label><input type="text" id="ap" value="' + esc(a.place || '') + '" placeholder="π.χ. γραφείο, διεύθυνση" autocomplete="off">' +
+    '<label for="an">Σημείωση</label><input type="text" id="an" value="' + esc(a.note || '') + '" autocomplete="off">' +
+    '<div class="row" style="margin-top:12px"><button class="pri grow" type="submit">Αποθήκευση</button>' + (ai ? '<button type="button" data-act="clear-appt">Διαγραφή</button>' : '') + '</div></form></div>';
+  h += '<div class="card"><h2>Σύνοψη για το ραντεβού</h2><p class="muted small">Φτιάχνει μια αναφορά με όσα κατέγραψες. Την αντιγράφεις ή τη στέλνεις στον/στη διαιτολόγο σου πριν ή κατά το ραντεβού.</p>' +
+    '<div class="row"><div class="grow"><label for="sf" style="margin-top:0">Από</label><input type="date" id="sf" value="' + ui.sumFrom + '"></div><div class="grow"><label for="st" style="margin-top:0">Έως</label><input type="date" id="st" value="' + ui.sumTo + '"></div></div>' +
+    '<button class="pri full" data-act="sum-run" style="margin-top:12px">Δημιουργία σύνοψης</button>';
+  if (ui.sumText) h += '<pre class="sum" id="sumOut">' + esc(ui.sumText) + '</pre><div class="row wrap"><button data-act="sum-copy" class="grow">Αντιγραφή</button><button data-act="sum-dl" class="grow">Λήψη αρχείου</button>' + (navigator.share ? '<button data-act="sum-share" class="grow">Κοινοποίηση</button>' : '') + '<button data-act="sum-print" class="grow">Εκτύπωση / PDF</button></div>' +
+    '<button class="link" data-act="sum-sent" style="margin-top:6px">Το έστειλα – η επόμενη σύνοψη να ξεκινά από σήμερα</button>';
+  h += '</div>';
+  h += '<div class="card"><h2>Τα στοιχεία μου</h2><label for="cn" style="margin-top:0">Όνομα (θα φαίνεται στη σύνοψη)</label><input type="text" id="cn" data-in="setting" data-k="clientName" value="' + esc(S.settings.clientName) + '" autocomplete="name">' +
+    '<label for="on">Διαιτολόγος / γραφείο</label><input type="text" id="on" data-in="setting" data-k="officeName" value="' + esc(S.settings.officeName) + '">' +
+    '<label for="oe">Email γραφείου</label><input type="email" id="oe" data-in="setting" data-k="officeEmail" value="' + esc(S.settings.officeEmail) + '">' +
+    '<label for="op">Τηλέφωνο γραφείου</label><input type="text" id="op" data-in="setting" data-k="officePhone" value="' + esc(S.settings.officePhone) + '" inputmode="tel"></div>';
+  h += '<div class="card"><h2>Αντίγραφο ασφαλείας</h2><p class="muted small">Τα δεδομένα σου αποθηκεύονται <b>μόνο σε αυτή τη συσκευή</b>. Αν χάσεις ή αλλάξεις κινητό, ή διαγράψεις τα δεδομένα του προγράμματος περιήγησης, χάνονται. Κάνε αντίγραφο κατά διαστήματα.</p>' +
+    '<div class="row wrap"><button class="grow" data-act="export">⬇ Αποθήκευση αντιγράφου</button><label class="btn grow">⬆ Επαναφορά<input class="hidden-input" type="file" accept="application/json,.json" data-change="import"></label></div>' +
+    '<button class="link" data-act="wipe" style="margin-top:8px">Διαγραφή όλων των δεδομένων</button></div>';
+  h += '<p class="muted small" style="text-align:center">Δεν γίνεται αποστολή δεδομένων πουθενά. Η εφαρμογή δεν αντικαθιστά την ιατρική ή διατροφική συμβουλή.</p>';
+  return h;
+}
+
+/* ---------- render ---------- */
+function render(keepScroll) {
+  const y = window.scrollY;
+  const views = { today: vToday, plan: vPlan, body: vBody, move: vMove, appt: vAppt };
+  let pre = '';
+  if (!persistOK) pre += '<div class="banner warn">⚠️ Σε αυτό το περιβάλλον ο περιηγητής δεν επιτρέπει αποθήκευση. Τα στοιχεία θα χαθούν όταν κλείσεις τη σελίδα. Ανοίγοντας την εφαρμογή από την αρχική οθόνη του κινητού, η αποθήκευση λειτουργεί κανονικά.</div>';
+  const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (!ui.installDismissed && !standalone && window.top === window.self && location.protocol.indexOf('http') === 0 && isIOS)
+    pre += '<div class="banner info">📲 Για να τη χρησιμοποιείς σαν εφαρμογή και να μη χάνονται τα δεδομένα: πάτησε <b>Κοινοποίηση</b> και μετά <b>«Προσθήκη στην αρχική οθόνη»</b>. <button class="link" data-act="dismiss-install">Κατάλαβα</button></div>';
+  $('#app').innerHTML = pre + views[ui.tab]();
+  $('#nav').innerHTML = TABS.map(t => '<button data-act="tab" data-v="' + t[0] + '"' + (ui.tab === t[0] ? ' aria-current="page"' : '') + '><span class="ic">' + t[1] + '</span>' + t[2] + '</button>').join('');
+  if (keepScroll) window.scrollTo(0, y); else window.scrollTo(0, 0);
+}
+
+/* ---------- ενέργειες ---------- */
+function ensureLog(k) { return S.logs[k] || (S.logs[k] = { m: {}, note: '' }); }
+const A = {
+  tab(el) { ui.tab = el.dataset.v; render(); },
+  'day-prev'() { ui.day = addDays(ui.day, -1); render(); },
+  'day-next'() { if (ui.day < todayKey()) { ui.day = addDays(ui.day, 1); render(); } },
+  'day-today'() { ui.day = todayKey(); render(); },
+  meal(el) {
+    const l = ensureLog(ui.day), id = el.dataset.meal, v = el.dataset.v;
+    const cur = l.m[id] || {};
+    if (cur.s === v) delete l.m[id]; else l.m[id] = { s: v, t: v === 'sub' ? (cur.t || '') : '', n: mealName(id) };
+    save(); askPersist(); render(true);
+    if (v === 'sub' && l.m[id]) { const i = document.getElementById('t-' + id); if (i) i.focus(); }
+  },
+  'add-slot'() { S.settings.meals.push({ id: uid(), name: 'Νέο γεύμα', plan: '' }); save(); render(true); },
+  async 'del-slot'(el) {
+    if (!await confirmBox('Να διαγραφεί αυτό το γεύμα από τη λίστα; Οι παλιές καταγραφές διατηρούνται στο ιστορικό.', 'Διαγραφή')) return;
+    S.settings.meals = S.settings.meals.filter(m => m.id !== el.dataset.meal); save(); render(true);
+  },
+  async 'open-file'(el) {
+    const meta = S.files.find(f => f.id === el.dataset.id), blob = await idb.get(el.dataset.id);
+    if (!meta || !blob) return openModal('<p>Το αρχείο δεν βρέθηκε σε αυτή τη συσκευή.</p><button class="full" data-act="close-modal">Κλείσιμο</button>');
+    const url = URL.createObjectURL(blob);
+    openModal('<h2 style="overflow-wrap:anywhere">' + esc(meta.name) + '</h2>' + (meta.type.startsWith('image/') ? '<img data-blob="1" src="' + url + '" alt="' + esc(meta.name) + '">' : '<p class="muted">Τα PDF ανοίγουν σε νέα καρτέλα.</p>') +
+      '<div class="row wrap" style="margin-top:12px"><a class="btn pri grow" href="' + url + '" target="_blank" rel="noopener">Άνοιγμα</a><a class="btn grow" href="' + url + '" download="' + esc(meta.name) + '">Λήψη</a><button class="grow" data-act="close-modal">Κλείσιμο</button></div>');
+  },
+  async 'del-file'(el) {
+    if (!await confirmBox('Να διαγραφεί το αρχείο από αυτή τη συσκευή;', 'Διαγραφή')) return;
+    const id = el.dataset.id; S.files = S.files.filter(f => f.id !== id); S.body.forEach(b => { if (b.fileId === id) b.fileId = null; });
+    await idb.del(id); save(); render(true);
+  },
+  async 'del-body'(el) {
+    if (!await confirmBox('Να διαγραφεί αυτή η μέτρηση (και το αρχείο της, αν υπάρχει);', 'Διαγραφή')) return;
+    const b = S.body.find(x => x.id === el.dataset.id);
+    if (b && b.fileId) { S.files = S.files.filter(f => f.id !== b.fileId); await idb.del(b.fileId); }
+    S.body = S.body.filter(x => x.id !== el.dataset.id); save(); render(true);
+  },
+  async 'del-workout'(el) {
+    if (!await confirmBox('Να διαγραφεί αυτή η καταγραφή άσκησης;', 'Διαγραφή')) return;
+    S.workouts = S.workouts.filter(w => w.id !== el.dataset.id); save(); render(true);
+  },
+  wtype(el) {
+    ui.wType = ui.wType === el.dataset.v ? '' : el.dataset.v;
+    document.querySelectorAll('#wchips .chip').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.v === ui.wType)));
+  },
+  'clear-appt'() { S.appt = null; save(); render(true); },
+  ics() {
+    if (!apptInfo()) return;
+    download('ραντεβού-διατροφής.ics', makeICS(), 'text/calendar;charset=utf-8');
+    toast('Άνοιξε το αρχείο για να μπει στο ημερολόγιο');
+  },
+  'sum-run'() {
+    const f = $('#sf').value, t = $('#st').value;
+    if (!f || !t || f > t) return toast('Έλεγξε τις ημερομηνίες');
+    ui.sumFrom = f; ui.sumTo = t; ui.sumText = buildSummary(f, t); render(true);
+    const o = $('#sumOut'); if (o) o.scrollIntoView({ block: 'start' });
+  },
+  'sum-copy'() { copyText(ui.sumText); },
+  'sum-dl'() { download('συνοψη-' + todayKey() + '.txt', ui.sumText, 'text/plain;charset=utf-8'); },
+  async 'sum-share'() { try { await navigator.share({ title: 'Σύνοψη αυτοπαρακολούθησης', text: ui.sumText }); } catch (e) {} },
+  'sum-print'() { $('#printArea').textContent = ui.sumText; try { window.print(); } catch (e) { toast('Η εκτύπωση δεν είναι διαθέσιμη εδώ'); } },
+  'sum-sent'() { S.settings.lastSent = todayKey(); ui.sumFrom = ''; save(); toast('Η επόμενη σύνοψη θα ξεκινά από σήμερα'); render(true); },
+  async export() {
+    const files = {};
+    for (const f of S.files) {
+      const b = await idb.get(f.id); if (!b) continue;
+      files[f.id] = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => res(null); r.readAsDataURL(b); });
+    }
+    download('αντιγραφο-προγραμματος-' + todayKey() + '.json', JSON.stringify({ app: 'programma-mou', v: 1, state: S, files }), 'application/json');
+    toast('Αποθηκεύτηκε το αντίγραφο');
+  },
+  async wipe() {
+    if (!await confirmBox('Θα διαγραφούν ΟΛΑ τα δεδομένα και τα αρχεία από αυτή τη συσκευή. Η ενέργεια δεν αναιρείται. Συνέχεια;', 'Διαγραφή όλων')) return;
+    S = defaults(); await idb.clear(); save(); ui.sumText = ''; ui.sumFrom = ''; ui.tab = 'today'; render();
+  },
+  'dismiss-install'() { ui.installDismissed = true; render(true); },
+  'close-modal'(el, ev) { if (ev.target === el || el.tagName === 'BUTTON') closeModal(); }
+};
+const INPUT = {
+  subtext(el) { const l = ensureLog(ui.day), e = l.m[el.dataset.meal]; if (e) { e.t = el.value; save(); } },
+  daynote(el) { const l = ensureLog(ui.day); l.note = el.value; save(); },
+  mealname(el) { const m = S.settings.meals.find(x => x.id === el.dataset.meal); if (m) { m.name = el.value; save(); } },
+  mealplan(el) { const m = S.settings.meals.find(x => x.id === el.dataset.meal); if (m) { m.plan = el.value; save(); } },
+  setting(el) { S.settings[el.dataset.k] = el.value; save(); }
+};
+const CHANGE = {
+  'pick-body'(el) { $('#bfname').textContent = el.files[0] ? el.files[0].name : ''; },
+  async 'add-file'(el) {
+    const kind = el.dataset.kind; let n = 0;
+    for (const file of el.files) {
+      if (file.size > 25 * 1024 * 1024) { toast('Το «' + file.name + '» είναι πολύ μεγάλο (πάνω από 25 MB)'); continue; }
+      const id = uid(); await idb.put(id, file);
+      S.files.push({ id, kind, name: file.name, type: file.type || 'application/octet-stream', size: file.size, added: todayKey() }); n++;
+    }
+    el.value = ''; if (n) { save(); askPersist(); toast(n === 1 ? 'Το αρχείο προστέθηκε' : n + ' αρχεία προστέθηκαν'); render(true); }
+  },
+  async import(el) {
+    const file = el.files[0]; el.value = ''; if (!file) return;
+    let o; try { o = JSON.parse(await file.text()); } catch (e) { return toast('Το αρχείο δεν είναι έγκυρο αντίγραφο'); }
+    if (!o || o.app !== 'programma-mou' || !o.state) return toast('Το αρχείο δεν είναι αντίγραφο αυτής της εφαρμογής');
+    if (!await confirmBox('Η επαναφορά θα αντικαταστήσει όσα υπάρχουν τώρα σε αυτή τη συσκευή. Συνέχεια;', 'Επαναφορά')) return;
+    await idb.clear();
+    const d = defaults(); S = { ...d, ...o.state, settings: { ...d.settings, ...(o.state.settings || {}) } };
+    for (const [id, data] of Object.entries(o.files || {})) { try { await idb.put(id, await (await fetch(data)).blob()); } catch (e) {} }
+    save(); ui.sumText = ''; ui.sumFrom = ''; toast('Έγινε επαναφορά'); render();
+  }
+};
+const FORM = {
+  async body(f) {
+    const date = $('#bd').value, v = { weight: parseNum($('#bw').value), fat: parseNum($('#bf').value), muscle: parseNum($('#bm').value), water: parseNum($('#bh').value), visceral: parseNum($('#bv').value) };
+    const file = $('#bfile').files[0];
+    if (Object.values(v).every(x => x == null) && !file) return toast('Γράψε τουλάχιστον μία τιμή ή επισύναψε αρχείο');
+    let fileId = null;
+    if (file) {
+      if (file.size > 25 * 1024 * 1024) return toast('Το αρχείο είναι πολύ μεγάλο (πάνω από 25 MB)');
+      fileId = uid(); await idb.put(fileId, file);
+      S.files.push({ id: fileId, kind: 'body', name: file.name, type: file.type || 'application/octet-stream', size: file.size, added: todayKey() });
+    }
+    S.body.push({ id: uid(), date, ...v, note: $('#bn').value.trim(), fileId }); save(); askPersist(); toast('Η μέτρηση αποθηκεύτηκε'); render(true);
+  },
+  move() {
+    let type = ui.wType; if (type === 'Άλλο') type = $('#wo').value.trim() || 'Άλλο';
+    if (!ui.wType) return toast('Επίλεξε είδος άσκησης');
+    const min = parseInt($('#wm').value, 10); if (!(min > 0)) return toast('Γράψε τη διάρκεια σε λεπτά');
+    S.workouts.push({ id: uid(), date: $('#wd').value, type, min, rpe: $('#wr').dataset.touched === '1' ? parseInt($('#wr').value, 10) : null, note: $('#wn').value.trim() });
+    save(); askPersist(); ui.wType = ''; toast('Η άσκηση αποθηκεύτηκε'); render(true);
+  },
+  appt() {
+    const dt = $('#ad').value; if (!dt) return;
+    S.appt = { dt, place: $('#ap').value.trim(), note: $('#an').value.trim() }; save(); toast('Το ραντεβού αποθηκεύτηκε'); render(true);
+  }
+};
+
+/* ---------- δέσιμο γεγονότων ---------- */
+document.addEventListener('click', ev => {
+  const el = ev.target.closest('[data-act]'); if (!el || el.disabled) return;
+  if (ev.target.closest('[data-stop]') && el.dataset.act === 'close-modal' && el.classList.contains('modal-bg')) return;
+  const fn = A[el.dataset.act]; if (fn) fn(el, ev);
+});
+document.addEventListener('input', ev => {
+  const el = ev.target.closest('[data-in]'); if (el && INPUT[el.dataset.in]) INPUT[el.dataset.in](el);
+  if (ev.target.id === 'wr') ev.target.dataset.touched = '1';
+  if (ev.target.id === 'wr') $('#wrv').textContent = ev.target.value + ' – ' + rpeLabel(+ev.target.value);
+});
+document.addEventListener('change', ev => {
+  const el = ev.target.closest('[data-change]'); if (el && CHANGE[el.dataset.change]) CHANGE[el.dataset.change](el);
+});
+document.addEventListener('submit', ev => {
+  const f = ev.target.closest('[data-form]'); if (!f) return;
+  ev.preventDefault(); FORM[f.dataset.form](f);
+});
+
+/* ---------- εκκίνηση ---------- */
+(async function init() {
+  persistOK = probeStorage();
+  await idb.open();
+  render();
+  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0 && window.top === window.self) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  // επανασχεδίαση όταν ο χρήστης επιστρέφει στην εφαρμογή μετά από ώρες (π.χ. αλλαγή ημέρας)
+  let lastDay = todayKey();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && todayKey() !== lastDay) { if (ui.day === lastDay) ui.day = todayKey(); lastDay = todayKey(); render(true); }
+  });
+})();
+</script>
+</body>
+</html>
