@@ -4,7 +4,7 @@
    Αν οτιδήποτε αποτύχει πριν ή κατά την εγγραφή, δεν αλλάζει ΤΙΠΟΤΑ στα δεδομένα του πελάτη. */
 
 const PKG = { maxBytes: 40 * 1024 * 1024, maxDays: 31, maxMeals: 12, maxCell: 1500, maxInstr: 6000, maxFile: 15 * 1024 * 1024, types: ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'image/png', 'image/jpeg', 'image/webp', 'image/gif'] };
-const LIM = { weight: [20, 400], fat: [1, 80], muscle: [5, 200], tbw: [10, 150], height: [100, 230], water: [10, 90], visceral: [0, 60] };
+const LIM = { weight: [20, 400], fat: [1, 80], fm: [1, 250], muscle: [5, 200], bmi: [10, 80], tbw: [10, 150], height: [100, 230], water: [10, 90], visceral: [0, 60] };
 
 function validDate(s) {
   if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
@@ -167,7 +167,7 @@ async function commitPackage(P) {
       if (P.body.height) S.settings.height = P.body.height;
       const bf = P.body.fileId ? fmap[P.body.fileId] : null;
       if (bf) S.files.push({ ...bf, kind: 'body', added: todayKey(), src: 'office', pkg: P.id });
-      S.body.push({ id: P.id + '-body', date: P.body.date, weight: P.body.weight, fat: P.body.fat, muscle: P.body.muscle, tbw: P.body.tbw, height: P.body.height, water: P.body.water, visceral: P.body.visceral, note: P.body.note || '', fileId: bf ? bf.id : null, src: 'office', pkg: P.id });
+      S.body.push({ id: P.id + '-body', date: P.body.date, added: todayKey(), weight: P.body.weight, fat: P.body.fat, muscle: P.body.muscle, tbw: P.body.tbw, height: P.body.height, water: P.body.water, visceral: P.body.visceral, note: P.body.note || '', fileId: bf ? bf.id : null, src: 'office', pkg: P.id });
     }
     if (P.appt) { rememberAppt(P.appt.dt); S.appt = { dt: P.appt.dt, place: '', note: P.appt.note || '' }; }
     if (!S.settings.clientName && P.client) S.settings.clientName = P.client;

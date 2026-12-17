@@ -2,7 +2,7 @@
 // Κώδικας (σελίδες, .js, manifest): πρώτα από το δίκτυο, ώστε κάθε νέα έκδοση να φτάνει αμέσως· χωρίς σύνδεση, από την κρυφή μνήμη.
 // Εικονίδια, γραμματοσειρές, βιβλιοθήκες: πρώτα από την κρυφή μνήμη (δεν αλλάζουν συχνά).
 // Αλλάζεις το VERSION σε κάθε νέα έκδοση ώστε να ανανεώνεται η αποθηκευμένη κρυφή μνήμη.
-const VERSION = 'v8';
+const VERSION = 'v9';
 const FILES = ['./', 'index.html', 'app.js', 'stats.js', 'pkg.js', 'backup.js', 'report.js', 'preview.js', 'docx.js', 'office-config.js', 'admin.html', 'manifest.webmanifest',
   'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png',
   'vendor/jspdf.umd.min.js', 'fonts/DejaVuSans.ttf', 'fonts/DejaVuSans-Bold.ttf'];

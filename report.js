@@ -119,7 +119,7 @@ function reportBlocks(R) {
     const dl = (k, u) => (last[k] != null && prev && prev[k] != null) ? ' (' + (last[k] - prev[k] > 0 ? '+' : '') + nf(last[k] - prev[k]) + ' ' + u + ' από ' + fmtShort(prev.date) + ')' : '';
     const kv = [['Τελευταία μέτρηση', fmtFull(last.date)]];
     const lm = bodyMetrics(last), pm = prev ? bodyMetrics(prev) : null;
-    BM.forEach(([k, lb, u]) => { if (lm[k] == null) return; kv.push([lb, nf(lm[k]) + ' ' + u + (pm && pm[k] != null ? ' (' + bmDelta(lm[k] - pm[k], u) + ' από ' + fmtShort(prev.date) + ')' : '')]); });
+    BM.forEach(([k, lb, u]) => { if (lm[k] == null) return; kv.push([lb, nf(lm[k]) + ' ' + u + (pm && pm[k] != null && (k === 'weight' || k === 'fm') ? ' (' + bmDelta(lm[k] - pm[k], u) + ' από ' + fmtShort(prev.date) + ')' : '')]); });
     if (last.visceral != null) kv.push(['Σπλαχνικό λίπος', nf(last.visceral)]);
     B.push({ t: 'kv', rows: kv });
   }

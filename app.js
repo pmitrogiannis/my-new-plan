@@ -6,6 +6,7 @@ const APP_NAME = 'selfMIC Method';
 
 /* ---------- βοηθητικά ---------- */
 const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
 const pad = n => String(n).padStart(2, '0');
@@ -56,6 +57,7 @@ const defaults = () => ({
   files: []              // {id,kind,name,type,size,added,src?}
 });
 /* Μετάβαση παλιών δεδομένων στο νέο μοντέλο (χωρίς απώλεια καταγραφών) */
+function migrateW() { (S.workouts || []).forEach(w => { if (w.type === 'Βάρη / ενδυνάμωση') w.type = 'Ενδυνάμωση'; }); }
 function migrate(o) {
   const d = defaults();
   const s = { ...d, ...o, settings: { ...d.settings, ...(o.settings || {}) } };
@@ -134,13 +136,13 @@ function askPersist() {
 }
 
 /* ---------- κατάσταση ---------- */
-let S = load();
-const ui = { tab: 'today', day: todayKey(), wType: '', repFrom: '', repTo: '', installDismissed: false, calMode: 'week', calAnchor: null, statRange: 14 };
+let S = load(); migrateW();
+const ui = { tab: 'today', day: todayKey(), wTypes: [], repFrom: '', repTo: '', installDismissed: false, calMode: 'week', calAnchor: null, statRange: 14 };
 const TABS = [
   ['today', '🍽️', 'Σήμερα'], ['plan', '📋', 'Πρόγραμμα'], ['water', '💧', 'Ενυδάτωση'],
   ['body', '⚖️', 'Σώμα'], ['move', '🏃', 'Άσκηση'], ['appt', '📅', 'Ραντεβού']
 ];
-const WTYPES = ['Περπάτημα', 'Τρέξιμο', 'Ποδήλατο', 'Βάρη / ενδυνάμωση', 'Κολύμβηση', 'Γυμναστήριο / group', 'Άλλο'];
+const WTYPES = ['Περπάτημα', 'Τρέξιμο', 'Ποδήλατο', 'Ενδυνάμωση', 'Κολύμβηση', 'Pilates / Yoga', 'Άλλο'];
 const GLASS_ML = 250;
 
 /* ---------- μικρά UI εργαλεία ---------- */
@@ -331,10 +333,13 @@ function headerHTML() {
   return '<header class="top"><img src="icon-192.png" alt="" width="36" height="36"><span class="brand">' + esc(APP_NAME) + '</span></header>';
 }
 function dayPickCard(k) {
-  const P = planFor(k), N = P ? P.days.length : 7, cur = dayPd(k);
+  const P = planFor(k), N = P ? P.days.length : (S.settings.planDays || 7), cur = dayPd(k);
+  // πόσες φορές ακολουθήθηκε κάθε ημέρα από το τελευταίο ραντεβού (οι επαναλήψεις επιτρέπονται)
+  const from = cycleStart() || (P && P.start) || S.firstUse, cnt = Array(N).fill(0);
+  Object.entries(S.logs).forEach(([d, l]) => { if (d >= from && d <= todayKey() && l && l.pd != null && l.pd < N && (!P || planFor(d) === P)) cnt[l.pd]++; });
   let h = '<div class="card"><div class="small muted" style="margin-bottom:6px">Ακολουθώ την:</div><div class="days7" style="grid-template-columns:repeat(' + Math.min(N, 7) + ',1fr)" role="group" aria-label="Ημέρα διαιτολογίου">';
-  for (let i = 0; i < N; i++) h += '<button class="chip" data-act="plan-day" data-v="' + i + '" aria-pressed="' + (cur === i) + '" aria-label="' + (i + 1) + 'η ημέρα">' + (i + 1) + 'η</button>';
-  return h + '</div><div class="small muted" style="margin-top:6px;text-align:right">ημέρα</div></div>';
+  for (let i = 0; i < N; i++) h += '<button class="chip dchip" data-act="plan-day" data-v="' + i + '" aria-pressed="' + (cur === i) + '" aria-label="' + (i + 1) + 'η ημέρα, ' + cnt[i] + ' φορές">' + (i + 1) + 'η' + (cnt[i] ? '<small>×' + cnt[i] + '</small>' : '') + '</button>';
+  return h + '</div><div class="small muted" style="margin-top:6px">×N = πόσες φορές ακολούθησες την ημέρα από το τελευταίο ραντεβού. Μπορείς να επαναλάβεις όποια ημέρα θέλεις.</div></div>';
 }
 function scoreCard(k) {
   const s = dayStats(k);
@@ -345,15 +350,19 @@ function scoreCard(k) {
   if (s.planned != null) h += '<div class="progress soft"><i style="width:' + Math.min(100, s.rc) + '%"></i></div>';
   return h + '</div>';
 }
+function wMinsHTML() {
+  return ui.wTypes.map((t, i) => '<div class="item"><b>' + esc(t) + '</b>' + (t === 'Άλλο' ? '<input type="text" id="wo" placeholder="Ποια άσκηση;" autocomplete="off" style="margin-top:6px">' : '') +
+    '<div class="row" style="margin-top:6px"><input type="number" class="grow wmin" data-i="' + i + '" min="1" max="600" inputmode="numeric" placeholder="Διάρκεια" aria-label="Διάρκεια ' + esc(t) + ' σε λεπτά"><span class="muted">λεπτά</span></div></div>').join('');
+}
 function exerciseCard(k) {
   const l = S.logs[k] || {}, ws = S.workouts.filter(w => w.date === k);
   let h = '<div class="card"><h2>Άσκηση της ημέρας</h2>';
   ws.forEach(w => h += '<div class="item row"><div class="grow"><b>' + esc(w.type) + '</b> · ' + w.min + ' λεπτά' + (w.rpe != null ? ' · ένταση ' + w.rpe + '/10' : '') + '</div><button data-act="del-workout" data-id="' + w.id + '" aria-label="Διαγραφή">🗑</button></div>');
   if (l.rest) h += '<div class="banner info" style="margin:0 0 8px">Σημείωσες ότι σήμερα δεν έκανες άσκηση.</div>';
   else if (!ws.length) h += '<p class="muted small">Δεν έχει καταγραφεί άσκηση για αυτή την ημέρα.</p>';
-  h += '<label style="margin-top:6px">Είδος άσκησης</label><div class="chips" id="wchips">' + WTYPES.map(t => '<button type="button" class="chip" data-act="wtype" data-v="' + esc(t) + '" aria-pressed="' + (ui.wType === t) + '">' + esc(t) + '</button>').join('') + '</div>' +
-    '<div id="wo-wrap"' + (ui.wType === 'Άλλο' ? '' : ' hidden') + '><label for="wo">Ποια άσκηση;</label><input type="text" id="wo" autocomplete="off"></div>' +
-    '<label for="wm">Διάρκεια (λεπτά)</label><div class="row"><input type="number" class="grow" id="wm" min="1" max="600" inputmode="numeric"><button class="pri" data-act="add-workout">Προσθήκη</button></div>' +
+  h += '<label style="margin-top:6px">Είδος άσκησης (μπορείς να διαλέξεις περισσότερα από ένα)</label><div class="chips" id="wchips">' + WTYPES.map(t => '<button type="button" class="chip" data-act="wtype" data-v="' + esc(t) + '" aria-pressed="' + ui.wTypes.includes(t) + '">' + esc(t) + '</button>').join('') + '</div>' +
+    '<div id="wmins">' + wMinsHTML() + '</div>' +
+    '<button class="pri full" style="margin-top:8px" data-act="add-workout">Προσθήκη άσκησης</button>' +
     '<button class="full" style="margin-top:10px" data-act="rest" aria-pressed="' + !!l.rest + '">' + (l.rest ? '✓ Δεν έκανα άσκηση (πάτα για αναίρεση)' : 'Δεν έκανα άσκηση σήμερα') + '</button></div>';
   return h;
 }
@@ -413,11 +422,23 @@ function vPlan() {
   const files = S.files.filter(f => f.kind === 'diet');
   const today = todayKey(), pd = dayPd(today), TP = planFor(today);
   let h = '<h1>Πρόγραμμα</h1>';
-  h += '<div class="card"><h2>Αρχείο προγράμματος</h2>';
-  if (!files.length) h += '<p class="muted">Δεν υπάρχει ακόμη αρχείο. Όταν ο διαιτολόγος σου στείλει το αρχείο του προγράμματος, εισήγαγέ το εδώ.</p>';
-  files.slice().sort((a, b) => (b.src === 'office') - (a.src === 'office') || b.added.localeCompare(a.added)).forEach(f => h += fileRow(f));
-  h += '<label class="btn pri full" style="margin-top:10px">⬆ Εισαγωγή νέου αρχείου<input class="hidden-input" type="file" accept=".json,application/json" data-change="import-pkg"></label>' +
-    '<label class="btn full" style="margin-top:8px">＋ Επισύναψη PDF ή Word<input class="hidden-input" type="file" accept="' + DOC_ACCEPT + '" multiple data-change="add-file" data-kind="diet"></label><p class="muted small" style="margin:6px 0 0">Επιτρέπονται μόνο αρχεία PDF ή Word (.pdf, .doc, .docx).</p></div>';
+  const mine = files.find(f => f.src !== 'office'), office = files.filter(f => f.src === 'office');
+  h += '<div class="card"><h2>Το διαιτολόγιό μου</h2>';
+  if (mine) {
+    h += '<div class="item"><div style="overflow-wrap:anywhere">' + fileIcon(mine) + esc(mine.name) + '</div><div class="muted small">Επισυνάφθηκε ' + esc(fmtDMY(mine.added)) + '</div></div>' + pvBox(mine.id) +
+      '<button class="full" style="margin-top:8px" data-act="open-file" data-id="' + mine.id + '">📎 Άνοιγμα διαιτολογίου</button>' +
+      (canRemove(mine) ? '<button class="full" style="margin-top:8px" data-act="del-file" data-id="' + mine.id + '">🗑 Διαγραφή (για να επισυνάψεις το νέο)</button>' : '<p class="muted small" style="margin:8px 0 0">🔒 ' + lockNote() + '</p>');
+  } else {
+    h += '<p class="muted">Επισύναψε το διαιτολόγιο που σου έδωσε ο διαιτολόγος σου (ένα αρχείο PDF ή Word).</p>' +
+      '<label class="btn pri full">📎 Επισύναψη διαιτολογίου<input class="hidden-input" type="file" accept="' + DOC_ACCEPT + '" data-change="add-file" data-kind="diet"></label><p class="muted small" style="margin:6px 0 0">Μόνο αρχεία .pdf, .doc, .docx.</p>';
+  }
+  if (!S.plan || !planFor(todayKey())) {
+    const N = S.settings.planDays || 7;
+    h += '<label style="margin-top:12px">Ημέρες του διαιτολογίου μου</label><div class="days7" style="grid-template-columns:repeat(6,1fr)">' + [3, 4, 5, 6, 7, 8].map(n => '<button class="chip" data-act="plan-ndays" data-v="' + n + '" aria-pressed="' + (N === n) + '">' + n + '</button>').join('') + '</div>' +
+      '<p class="muted small" style="margin:6px 0 0">' + (mine && mine.days ? 'Βρέθηκαν ' + mine.days + ' ημέρες στο αρχείο. ' : '') + 'Στην αρχική θα διαλέγεις από 1η έως ' + N + 'η ημέρα.</p>';
+  }
+  office.forEach(f => h += fileRow(f));
+  h += '<p class="small" style="margin:10px 0 0"><label class="link">Έχω αρχείο προγράμματος από το γραφείο (.json)<input class="hidden-input" type="file" accept=".json,application/json" data-change="import-pkg"></label></p></div>';
   if (S.plan) {
     h += '<div class="card">';
     if (pd != null && TP) {
@@ -472,7 +493,7 @@ function vWater() {
 /* ---------- σύσταση σώματος ---------- */
 const BM = [['weight', 'Βάρος', 'kg'], ['fm', 'Λιπώδης μάζα', 'kg'], ['fat', 'Λίπος', '%'], ['muscle', 'Μυϊκή μάζα', 'kg'], ['bmi', 'ΔΜΣ (BMI)', 'kg/m²'], ['tbw', 'Συνολικό νερό σώματος (TBW)', 'kg']];
 const bodySorted = () => S.body.map((b, i) => [b, i]).sort((x, y) => x[0].date.localeCompare(y[0].date) || x[1] - y[1]).map(x => x[0]); // παλαιότερη → νεότερη
-function knownHeight(b) { // το ύψος των ενηλίκων δεν αλλάζει: παίρνουμε της ίδιας μέτρησης, αλλιώς το πιο πρόσφατο γνωστό
+function knownHeight(b) { // το ύψος των ενηλίκων δεν αλλάζει: της ίδιας μέτρησης, αλλιώς το πιο πρόσφατο γνωστό
   if (b && b.height) return b.height;
   const h = bodySorted().filter(x => x.height).pop();
   return h ? h.height : (S.settings.height || null);
@@ -481,8 +502,8 @@ function bodyMetrics(b) {
   const w = b.weight ?? null, f = b.fat ?? null, h = knownHeight(b);
   return {
     weight: w, fat: f, muscle: b.muscle ?? null, visceral: b.visceral ?? null,
-    fm: w != null && f != null ? w * f / 100 : null,                        // λιπώδης μάζα = βάρος × λίπος% / 100
-    bmi: w != null && h ? w / Math.pow(h / 100, 2) : null,                  // ΔΜΣ = βάρος / ύψος² (m)
+    fm: b.fm != null ? b.fm : (w != null && f != null ? w * f / 100 : null),       // λιπώδης μάζα = βάρος × λίπος% / 100
+    bmi: b.bmi != null ? b.bmi : (w != null && h ? w / Math.pow(h / 100, 2) : null), // ΔΜΣ = βάρος / ύψος²
     tbw: b.tbw != null ? b.tbw : (w != null && b.water != null ? w * b.water / 100 : null)
   };
 }
@@ -491,58 +512,77 @@ function bmDelta(d, u) {
   return (d > 0 ? '+' : '−') + nf(Math.abs(d)) + ' ' + (u === '%' ? 'π.μ.' : u);
 }
 function bodyVals(b) { const m = bodyMetrics(b); return BM.filter(([k]) => m[k] != null).map(([k, lb, u]) => [lb, nf(m[k]) + ' ' + u]); }
-function bodyTable(b, prev) {
-  const m = bodyMetrics(b), pm = prev ? bodyMetrics(prev) : null, rows = BM.filter(([k]) => m[k] != null);
-  if (!rows.length) return '<p class="muted small">Δεν έχουν καταχωρηθεί τιμές για αυτή τη μέτρηση.</p>';
-  const showD = pm && rows.some(([k]) => pm[k] != null);
-  return '<table class="cmp bt"><thead><tr><th></th><th>Τιμή</th>' + (showD ? '<th>Μεταβολή από ' + esc(fmtShort(prev.date)) + '</th>' : '') + '</tr></thead><tbody>' +
-    rows.map(([k, lb, u]) => '<tr><th>' + esc(lb) + '</th><td>' + nf(m[k]) + ' ' + u + '</td>' + (showD ? '<td>' + (pm[k] != null ? bmDelta(m[k] - pm[k], u) : '–') + '</td>' : '') + '</tr>').join('') +
-    (m.visceral != null ? '<tr><th>Σπλαχνικό λίπος</th><td>' + nf(m.visceral) + '</td>' + (showD ? '<td>' + (pm.visceral != null ? bmDelta(m.visceral - pm.visceral, '') : '–') + '</td>' : '') + '</tr>' : '') +
-    '</tbody></table>';
+
+/* Κύκλος = το διάστημα από το τελευταίο ραντεβού (που έχει φτάσει) μέχρι το επόμενο.
+   Σε κάθε κύκλο: ένα διαιτολόγιο και μία μέτρηση. Διαγραφή μόνο μετά το ραντεβού (ή την ίδια ημέρα, για διόρθωση λάθους).
+   Οι καταγραφές της ημέρας δεν κλειδώνουν ποτέ, ακόμη κι αν το ραντεβού άλλαξε τηλεφωνικά και δεν ενημερώθηκε η εφαρμογή. */
+const apptKnown = () => !!apptInfo() || (S.apptPast || []).length > 0;
+function cycleStart() { const ai = apptInfo(); let c = prevApptKey(); if (ai && ai.days <= 0 && ai.key > c) c = ai.key; return c; }
+const addedOf = x => x.added || x.date || '';
+function canRemove(x) {
+  if (!x || x.src === 'office') return false;
+  const t = todayKey(), cs = cycleStart();
+  return !apptKnown() || addedOf(x) === t || (cs && addedOf(x) < cs);
 }
+function lockNote() {
+  const ai = apptInfo();
+  return ai && ai.days > 0 ? 'Μπορεί να αλλάξει από την ημέρα του ραντεβού (' + fmtDMY(ai.key) + '). Αν το ραντεβού άλλαξε, διόρθωσέ το στην καρτέλα «Ραντεβού».' : 'Μπορεί να αλλάξει μετά το επόμενο ραντεβού.';
+}
+const fmtDMY = k => k ? k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4) : '';
+function canAddBody() {
+  if (!apptKnown()) return !S.body.some(b => addedOf(b) === todayKey());
+  const cs = cycleStart();
+  return !S.body.some(b => addedOf(b) >= (cs || '0000'));
+}
+
 function vBody() {
-  const asc = bodySorted(), last = asc[asc.length - 1], prev = asc[asc.length - 2];
-  const ser = key => asc.map(b => ({ k: b.date, v: bodyMetrics(b)[key] })).filter(p => p.v != null);
+  const asc = bodySorted(), last = asc[asc.length - 1];
   const srcTag = b => b.src === 'office' ? '<span class="tag">🔒 από το γραφείο</span>' : '<span class="tag">καταχώρηση δική σου</span>';
-  let h = '<h1>Σύσταση σώματος</h1><p class="muted">Οι μετρήσεις από το γραφείο (🔒) δεν αλλάζουν. Μπορείς επίσης να επισυνάψεις εσύ το PDF ή Word της ανάλυσης και να περάσεις τις τιμές του.</p>';
+  let h = '<h1>Σύσταση σώματος</h1>';
+  // 1. νέα μέτρηση (μία ανά διάστημα ραντεβού)
+  const addOK = canAddBody();
+  if (addOK) {
+    const open = !last || ui.nbOpen;
+    h += '<details class="card hl" data-dt="nb"' + (open ? ' open' : '') + '><summary><b>📏 ' + (last ? 'Η νέα μου μέτρηση' : 'Η μέτρησή μου') + '</b></summary>' +
+      '<p class="muted small" style="margin:6px 0 8px">Ανέβασε το αρχείο της ανάλυσης σύστασης σώματος. Οι τιμές συμπληρώνονται αυτόματα από το αρχείο· έλεγξέ τες πριν την αποθήκευση.</p>' +
+      '<form data-form="body"><label class="btn pri full">📎 Επιλογή αρχείου PDF ή Word<input class="hidden-input" type="file" accept="' + DOC_ACCEPT + '" data-change="body-file"></label>' +
+      '<p class="muted small" id="nb-name" style="margin:6px 0 0">' + (ui.nbFile ? esc(ui.nbName) + ' <button type="button" class="link" data-act="nb-clear">Αφαίρεση</button>' : 'Μόνο αρχεία .pdf, .doc, .docx.') + '</p>' +
+      '<div class="pv" id="nb-pv"' + (ui.nbFile ? '' : ' hidden') + '></div><div id="nb-auto"></div>' +
+      '<label for="nbd">Ημερομηνία μέτρησης</label><input type="date" id="nbd" value="' + esc(todayKey()) + '" max="' + todayKey() + '" required>' +
+      '<div class="grid2">' + [['nbw', 'Βάρος (kg)'], ['nbfm', 'Λιπώδης μάζα (kg)'], ['nbf', 'Λίπος (%)'], ['nbm', 'Μυϊκή μάζα (kg)'], ['nbb', 'ΔΜΣ (BMI)'], ['nbt', 'TBW – νερό σώματος (kg)']]
+        .map(([id, lb]) => '<div><label for="' + id + '">' + lb + '</label><input type="text" id="' + id + '" inputmode="decimal" autocomplete="off"></div>').join('') + '</div>' +
+      '<p class="muted small" style="margin:6px 0 0">Αν κάποια τιμή λείπει από το έγγραφο: η λιπώδης μάζα υπολογίζεται από βάρος × λίπος %, και ο ΔΜΣ από το βάρος και το ύψος (αν είναι γνωστό).</p>' +
+      '<button class="pri full" type="submit" style="margin-top:10px">Αποθήκευση μέτρησης</button></form></details>';
+  } else {
+    h += '<div class="banner soft">📏 Η μέτρηση αυτού του διαστήματος έχει καταχωρηθεί. «Η νέα μου μέτρηση» θα εμφανιστεί εδώ την ημέρα του επόμενου ραντεβού' + (apptInfo() && apptInfo().days > 0 ? ' (' + fmtDMY(apptInfo().key) + ')' : '') + '. Αν το ραντεβού άλλαξε, διόρθωσέ το στην καρτέλα «Ραντεβού».</div>';
+  }
+  // 2. τελευταία μέτρηση: προεπισκόπηση + ανάλυση τρεχόντων δεδομένων
   if (!last) h += '<div class="card"><p class="muted" style="margin:0">Δεν υπάρχει ακόμη μέτρηση.</p></div>';
   else {
     h += '<div class="card"><div class="row between"><h2 style="margin:0">Τελευταία μέτρηση</h2>' + srcTag(last) + '</div><p class="muted" style="margin:2px 0 10px">' + esc(fmtFull(last.date)) + '</p>';
     if (last.fileId) h += pvBox(last.fileId) + '<button class="full" style="margin-top:8px" data-act="open-file" data-id="' + esc(last.fileId) + '">📎 Άνοιγμα ανάλυσης σύστασης σώματος</button>';
-    h += '<h3>Ανάλυση τρεχόντων δεδομένων</h3>' + bodyTable(last, prev) +
-      (last.note ? '<p class="muted small" style="margin-top:8px">' + esc(last.note) + '</p>' : '') +
-      '<p class="muted small" style="margin:8px 0 0">Λιπώδης μάζα = βάρος × λίπος %. ΔΜΣ = βάρος / ύψος². Ο ΔΜΣ δεν ξεχωρίζει λίπος από μυϊκή μάζα· σε αθλούμενους μπορεί να είναι υψηλός χωρίς αυξημένο λίπος. Για αξιόπιστη σύγκριση, οι μετρήσεις πρέπει να γίνονται με την ίδια συσκευή και σε παρόμοιες συνθήκες (ώρα, νηστεία, ενυδάτωση, χωρίς προηγούμενη άσκηση).</p></div>';
-  }
-  // νέα μέτρηση από τον πελάτη
-  const hh = S.settings.height || knownHeight(null) || '';
-  h += '<details class="card"' + (!last || ui.nbOpen ? ' open' : '') + ' data-dt="nb"><summary><b>＋ Νέα μέτρηση (επισύναψη ανάλυσης)</b></summary>' +
-    '<form data-form="body" style="margin-top:6px"><label class="btn full">📎 Επιλογή αρχείου PDF ή Word<input class="hidden-input" type="file" accept="' + DOC_ACCEPT + '" data-change="body-file"></label>' +
-    '<p class="muted small" id="nb-name" style="margin:6px 0 0">' + (ui.nbFile ? esc(ui.nbFile.name) + ' <button type="button" class="link" data-act="nb-clear">Αφαίρεση</button>' : 'Επιτρέπονται μόνο αρχεία .pdf, .doc, .docx.') + '</p>' +
-    '<div class="pv" id="nb-pv"' + (ui.nbFile ? '' : ' hidden') + '></div>' +
-    '<label for="nbd">Ημερομηνία μέτρησης</label><input type="date" id="nbd" value="' + esc(ui.nbDate || todayKey()) + '" max="' + todayKey() + '" required>' +
-    '<div class="grid2"><div><label for="nbw">Βάρος (kg)</label><input type="text" id="nbw" inputmode="decimal" autocomplete="off"></div>' +
-    '<div><label for="nbf">Λίπος (%)</label><input type="text" id="nbf" inputmode="decimal" autocomplete="off"></div>' +
-    '<div><label for="nbm">Μυϊκή μάζα (kg)</label><input type="text" id="nbm" inputmode="decimal" autocomplete="off"></div>' +
-    '<div><label for="nbt">TBW – νερό σώματος (kg)</label><input type="text" id="nbt" inputmode="decimal" autocomplete="off"></div>' +
-    '<div><label for="nbh">Ύψος (cm)</label><input type="text" id="nbh" inputmode="decimal" value="' + esc(hh) + '" autocomplete="off"></div></div>' +
-    '<p class="muted small" style="margin:6px 0 0">Η λιπώδης μάζα και ο ΔΜΣ υπολογίζονται αυτόματα. Πέρασε τις τιμές όπως γράφονται στο έγγραφο της ανάλυσης.</p>' +
-    '<button class="pri full" type="submit" style="margin-top:10px">Αποθήκευση μέτρησης</button></form></details>';
-  // ιστορικό μεταβολών
-  if (asc.length > 1) {
-    h += '<div class="card"><h2>Ιστορικό μεταβολών</h2>';
-    for (let i = asc.length - 1; i >= 0; i--) {
-      const b = asc[i], p = asc[i - 1], m = bodyMetrics(b), pm = p ? bodyMetrics(p) : null;
-      const ch = pm ? BM.filter(([k]) => m[k] != null && pm[k] != null).map(([k, lb, u]) => lb + ' <b>' + bmDelta(m[k] - pm[k], u) + '</b>') : [];
-      h += '<div class="item"><div class="row between"><b>' + esc(fmtFull(b.date)) + '</b>' + (b.src === 'office' ? '<span class="tag">🔒</span>' : '<button data-act="del-body" data-id="' + esc(b.id) + '" aria-label="Διαγραφή μέτρησης">🗑</button>') + '</div>' +
-        '<div class="small">' + bodyVals(b).map(([k, v]) => esc(k) + ': <b>' + v + '</b>').join(' · ') + '</div>' +
-        (ch.length ? '<div class="small muted" style="margin-top:4px">Μεταβολή από ' + esc(fmtShort(p.date)) + ': ' + ch.join(' · ') + '</div>' : '') +
-        (b.fileId ? '<button style="margin-top:6px" data-act="open-file" data-id="' + esc(b.fileId) + '">📎 Ανάλυση</button>' : '') + '</div>';
-    }
+    const m = bodyMetrics(last), rows = BM.filter(([k]) => m[k] != null);
+    h += '<h3>Ανάλυση τρεχόντων δεδομένων</h3>' + (rows.length ? '<table class="cmp bt"><tbody>' + rows.map(([k, lb, u]) => '<tr><th>' + esc(lb) + '</th><td>' + nf(m[k]) + ' ' + u + '</td></tr>').join('') + '</tbody></table>' : '<p class="muted small">Δεν έχουν καταχωρηθεί τιμές.</p>') +
+      '<p class="muted small" style="margin:8px 0 0">Ο ΔΜΣ δεν ξεχωρίζει λίπος από μυϊκή μάζα· σε αθλούμενους μπορεί να είναι υψηλός χωρίς αυξημένο λίπος. Συγκρίσιμες μετρήσεις θέλουν την ίδια συσκευή και παρόμοιες συνθήκες (ώρα, νηστεία, ενυδάτωση, χωρίς προηγούμενη άσκηση).</p>';
+    if (last.src !== 'office') h += canRemove(last) ? '<button class="full" style="margin-top:10px" data-act="del-body" data-id="' + esc(last.id) + '">🗑 Διαγραφή μέτρησης</button>' : '<p class="muted small" style="margin:8px 0 0">🔒 ' + lockNote() + '</p>';
     h += '</div>';
   }
-  [['weight', 'Εξέλιξη βάρους', 'kg'], ['fm', 'Εξέλιξη λιπώδους μάζας', 'kg'], ['fat', 'Εξέλιξη λίπους', '%'], ['muscle', 'Εξέλιξη μυϊκής μάζας', 'kg'], ['tbw', 'Εξέλιξη TBW', 'kg']]
-    .forEach(([k, t, u]) => { const s = ser(k); if (s.length >= 2) h += '<div class="card"><h2>' + t + '</h2>' + chart(s, u) + '</div>'; });
-  // παλιά συνημμένα που δεν ανήκουν σε μέτρηση
+  // 3. πρόοδος: μόνο βάρος και λιπώδης μάζα
+  if (asc.length > 1) {
+    const first = asc[0], prev = asc[asc.length - 2], lm = bodyMetrics(last), pm = bodyMetrics(prev), fm0 = bodyMetrics(first);
+    const line = ([k, lb, u]) => lm[k] == null ? '' : '<tr><th>' + lb + '</th><td>' + nf(lm[k]) + ' ' + u + '</td><td>' + (pm[k] != null ? bmDelta(lm[k] - pm[k], u) : '–') + '</td>' + (asc.length > 2 ? '<td>' + (fm0[k] != null ? bmDelta(lm[k] - fm0[k], u) : '–') + '</td>' : '') + '</tr>';
+    h += '<div class="card"><h2>Η πρόοδός μου</h2><table class="cmp bt"><thead><tr><th></th><th>Τώρα</th><th>Από ' + esc(fmtDMY(prev.date)) + '</th>' + (asc.length > 2 ? '<th>Από την αρχή (' + esc(fmtDMY(first.date)) + ')</th>' : '') + '</tr></thead><tbody>' +
+      line(['weight', 'Βάρος', 'kg']) + line(['fm', 'Λιπώδης μάζα', 'kg']) + '</tbody></table>';
+    h += '<h3>Όλες οι μετρήσεις</h3>';
+    for (let i = asc.length - 1; i >= 0; i--) {
+      const b = asc[i], p = asc[i - 1], m = bodyMetrics(b), q = p ? bodyMetrics(p) : null;
+      const part = (k, lb) => m[k] == null ? '' : lb + ': <b>' + nf(m[k]) + ' kg</b>' + (q && q[k] != null ? ' <span class="muted">(' + bmDelta(m[k] - q[k], 'kg') + ')</span>' : '');
+      h += '<div class="item row between"><div><b>' + esc(fmtDMY(b.date)) + '</b>' + (b.src === 'office' ? ' 🔒' : '') + '<div class="small">' + [part('weight', 'Βάρος'), part('fm', 'Λιπώδης μάζα')].filter(Boolean).join(' · ') + '</div></div>' +
+        (b.fileId ? '<button data-act="open-file" data-id="' + esc(b.fileId) + '" aria-label="Άνοιγμα ανάλυσης">📎</button>' : '') + (b !== last && canRemove(b) ? '<button data-act="del-body" data-id="' + esc(b.id) + '" aria-label="Διαγραφή μέτρησης">🗑</button>' : '') + '</div>';
+    }
+    h += '</div>';
+    [['weight', 'Εξέλιξη βάρους'], ['fm', 'Εξέλιξη λιπώδους μάζας']].forEach(([k, t]) => { const s = asc.map(b => ({ k: b.date, v: bodyMetrics(b)[k] })).filter(p => p.v != null); if (s.length >= 2) h += '<div class="card"><h2>' + t + '</h2>' + chart(s, 'kg') + '</div>'; });
+  }
   const linked = new Set(S.body.map(b => b.fileId).filter(Boolean)), loose = S.files.filter(f => f.kind === 'body' && !linked.has(f.id));
   if (loose.length) h += '<div class="card"><h2>Άλλα αρχεία ανάλυσης</h2>' + loose.map(fileRow).join('') + '</div>';
   return h;
@@ -644,12 +684,12 @@ const A = {
     openModal(h + '<button class="full" style="margin-top:12px" data-act="close-modal">Κλείσιμο</button>');
   },
   'add-workout'() {
-    if (!ui.wType) return toast('Επίλεξε είδος άσκησης');
-    const min = parseInt($('#wm').value, 10); if (!(min > 0)) return toast('Γράψε τη διάρκεια σε λεπτά');
-    let type = ui.wType; if (type === 'Άλλο') type = ($('#wo').value || '').trim() || 'Άλλο';
-    S.workouts.push({ id: uid(), date: ui.day, type, min, rpe: null, note: '' });
-    const l = ensureLog(ui.day); l.rest = false;
-    ui.wType = ''; save(); askPersist(); toast('Η άσκηση αποθηκεύτηκε'); render(true);
+    if (!ui.wTypes.length) return toast('Επίλεξε είδος άσκησης');
+    const mins = $$('#wmins .wmin').map(i => parseInt(i.value, 10));
+    if (mins.some(m => !(m > 0 && m <= 600))) return toast('Γράψε τη διάρκεια σε λεπτά για κάθε άσκηση');
+    ui.wTypes.forEach((t, i) => { let type = t; if (t === 'Άλλο') type = (($('#wo') || {}).value || '').trim() || 'Άλλο'; S.workouts.push({ id: uid(), date: ui.day, type, min: mins[i], rpe: null, note: '' }); });
+    const l = ensureLog(ui.day); l.rest = false; const n = ui.wTypes.length;
+    ui.wTypes = []; save(); askPersist(); toast(n > 1 ? 'Αποθηκεύτηκαν ' + n + ' ασκήσεις' : 'Η άσκηση αποθηκεύτηκε'); render(true);
   },
   rest() {
     const l = ensureLog(ui.day);
@@ -683,6 +723,7 @@ const A = {
       '<div class="row wrap" style="margin-top:12px"><a class="btn pri grow" href="' + url + '" target="_blank" rel="noopener">Άνοιγμα</a><a class="btn grow" href="' + url + '" download="' + esc(meta.name) + '">Λήψη</a><button class="grow" data-act="close-modal">Κλείσιμο</button></div>');
   },
   async 'del-file'(el) {
+    if (!canRemove(S.files.find(f => f.id === el.dataset.id))) return toast('🔒 ' + lockNote());
     if (!await confirmBox('Να διαγραφεί το αρχείο από αυτή τη συσκευή;', 'Διαγραφή')) return;
     const id = el.dataset.id; S.files = S.files.filter(f => f.id !== id); S.body.forEach(b => { if (b.fileId === id) b.fileId = null; });
     await idb.del(id); forgetPreview(id); save(); render(true);
@@ -699,6 +740,7 @@ const A = {
     }
     save(); toast(targets.length === 1 ? 'Το διαιτολόγιο διαγράφηκε' : 'Τα διαιτολόγια διαγράφηκαν'); render(true);
   },
+  'plan-ndays'(el) { S.settings.planDays = +el.dataset.v; save(); render(true); },
   'nb-clear'() { ui.nbFile = null; ui.nbName = ''; const b = $('#nb-pv'); if (b) { b.hidden = true; b.innerHTML = ''; } const n = $('#nb-name'); if (n) n.textContent = 'Επιτρέπονται μόνο αρχεία .pdf, .doc, .docx.'; },
   'all-ok'() {
     const k = ui.day; if (S.plan && dayPd(k) == null) return toast('Διάλεξε πρώτα ποια ημέρα του διαιτολογίου ακολούθησες.');
@@ -711,6 +753,7 @@ const A = {
   'bk-snooze'() { S.settings.bkSnooze = addDays(todayKey(), 7); save(); render(true); },
   'app-reload'() { location.reload(); },
   async 'del-body'(el) {
+    if (!canRemove(S.body.find(x => x.id === el.dataset.id))) return toast('🔒 ' + lockNote());
     if (!await confirmBox('Να διαγραφεί αυτή η μέτρηση (και το αρχείο της, αν υπάρχει);', 'Διαγραφή')) return;
     const b = S.body.find(x => x.id === el.dataset.id);
     if (b && b.fileId) { S.files = S.files.filter(f => f.id !== b.fileId); await idb.del(b.fileId); forgetPreview(b.fileId); }
@@ -721,9 +764,13 @@ const A = {
     S.workouts = S.workouts.filter(w => w.id !== el.dataset.id); save(); render(true);
   },
   wtype(el) {
-    ui.wType = ui.wType === el.dataset.v ? '' : el.dataset.v;
-    document.querySelectorAll('#wchips .chip').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.v === ui.wType)));
-    const w = $('#wo-wrap'); if (w) w.hidden = ui.wType !== 'Άλλο';
+    const v = el.dataset.v, keep = $$('#wmins .wmin').map(i => i.value), prev = ui.wTypes.slice();
+    ui.wTypes = ui.wTypes.includes(v) ? ui.wTypes.filter(x => x !== v) : ui.wTypes.concat(v);
+    $$('#wchips .chip').forEach(c => c.setAttribute('aria-pressed', String(ui.wTypes.includes(c.dataset.v))));
+    const wo = ($('#wo') || {}).value || '';
+    $('#wmins').innerHTML = wMinsHTML();
+    ui.wTypes.forEach((t, i) => { const j = prev.indexOf(t); if (j >= 0 && keep[j]) $$('#wmins .wmin')[i].value = keep[j]; });
+    if ($('#wo')) $('#wo').value = wo;
   },
   'clear-appt'() { const ai = apptInfo(); if (ai && ai.days < 0) rememberAppt(null); S.appt = null; save(); render(true); },
   ics() {
@@ -766,16 +813,37 @@ const CHANGE = {
     $('#nb-name').innerHTML = (k === 'pdf' ? '📄 ' : '📝 ') + esc(f.name) + ' <button type="button" class="link" data-act="nb-clear">Αφαίρεση</button>';
     const box = $('#nb-pv'); box.hidden = false; box.innerHTML = '<p class="muted small" style="margin:0">Φόρτωση προεπισκόπησης…</p>';
     fillPreview(box, ui.nbFile, k, false);
+    // αυτόματη συμπλήρωση από το κείμενο του εγγράφου
+    const au = $('#nb-auto'); au.innerHTML = '<p class="muted small">Ανάγνωση τιμών από το αρχείο…</p>';
+    let r = null; try { r = parseBody(await docLines(ui.nbFile, k)); } catch (e) { r = null; }
+    const map = { weight: '#nbw', fm: '#nbfm', fat: '#nbf', muscle: '#nbm', bmi: '#nbb', tbw: '#nbt' }; let n = 0;
+    $$('.grid2 input').forEach(i => i.classList.remove('auto'));
+    if (r) {
+      Object.entries(map).forEach(([key, sel]) => { const v = r.v[key], inp = $(sel); if (inp && v != null) { inp.value = String(v).replace('.', ','); inp.classList.add('auto'); n++; } });
+      if (r.v.height) ui.nbHeight = r.v.height;
+      if (r.date) $('#nbd').value = r.date;
+      if (r.name) {
+        const cur = (S.settings.clientName || '').trim();
+        if (!cur) { S.settings.clientName = r.name; save(); }
+        ui.nbNameFound = r.name;
+      }
+    }
+    const nm = r && r.name ? (!(S.settings.clientName || '').trim() || S.settings.clientName === r.name ? ' Το όνομα «' + esc(r.name) + '» μπήκε στα «Τα στοιχεία μου».' : ' Στο έγγραφο βρέθηκε το όνομα «' + esc(r.name) + '», διαφορετικό από αυτό στα «Τα στοιχεία μου»· δεν το άλλαξα.') : '';
+    au.innerHTML = n ? '<div class="banner info" style="margin:8px 0 0">✓ Συμπληρώθηκαν αυτόματα ' + n + ' από τις 6 τιμές (με πράσινο).' + nm + ' <b>Έλεγξέ τες με το έγγραφο</b> πριν την αποθήκευση· συμπλήρωσε ό,τι λείπει.</div>'
+      : '<div class="banner warn" style="margin:8px 0 0">Δεν ήταν δυνατή η αυτόματη ανάγνωση τιμών' + (k === 'doc' ? ' από παλιό αρχείο .doc' : ' (π.χ. σαρωμένο έγγραφο ή άγνωστη μορφή)') + '.' + nm + ' Συμπλήρωσε τις τιμές από το έγγραφο.</div>';
   },
   async 'add-file'(el) {
     const kind = el.dataset.kind; let n = 0;
-    for (const file of el.files) {
+    if (kind === 'diet' && S.files.some(f => f.kind === 'diet' && f.src !== 'office')) return toast('Υπάρχει ήδη διαιτολόγιο. ' + lockNote());
+    for (const file of [...el.files].slice(0, kind === 'diet' ? 1 : 10)) {
       if (file.size > 25 * 1024 * 1024) { toast('Το «' + file.name + '» είναι πολύ μεγάλο (πάνω από 25 MB)'); continue; }
       const k = await docKind(file);
       if (!k) { toast('Το «' + file.name + '» δεν είναι PDF ή Word. Επιτρέπονται μόνο αρχεία .pdf, .doc, .docx.'); continue; }
       const id = uid(), blob = new Blob([file], { type: DOC_MIME[k] });
       if (!await idb.put(id, blob) && idb.db) { await idb.del(id); toast('Δεν υπάρχει αρκετός χώρος στη συσκευή για το «' + file.name + '».'); continue; }
-      S.files.push({ id, kind, name: file.name, type: DOC_MIME[k], size: file.size, added: todayKey() }); n++;
+      const meta = { id, kind, name: file.name, type: DOC_MIME[k], size: file.size, added: todayKey() };
+      if (kind === 'diet') { try { const nd = parseDietDays(await docLines(blob, k)); if (nd) { meta.days = nd; S.settings.planDays = nd; } } catch (e) { } }
+      S.files.push(meta); n++;
     }
     el.value = ''; if (n) { save(); askPersist(); toast(n === 1 ? 'Το αρχείο προστέθηκε' : n + ' αρχεία προστέθηκαν'); render(true); }
   },
@@ -784,26 +852,28 @@ const CHANGE = {
 };
 const FORM = {
   async body() {
+    if (!canAddBody()) return toast('Η μέτρηση αυτού του διαστήματος έχει ήδη καταχωρηθεί.');
     const date = $('#nbd').value;
     if (!validDate(date) || date > todayKey()) return toast('Βάλε έγκυρη ημερομηνία μέτρησης (όχι μελλοντική).');
-    const F = { weight: ['#nbw', 'Βάρος'], fat: ['#nbf', 'Λίπος'], muscle: ['#nbm', 'Μυϊκή μάζα'], tbw: ['#nbt', 'TBW'], height: ['#nbh', 'Ύψος'] }, v = {};
+    const F = { weight: ['#nbw', 'Βάρος'], fm: ['#nbfm', 'Λιπώδης μάζα'], fat: ['#nbf', 'Λίπος'], muscle: ['#nbm', 'Μυϊκή μάζα'], bmi: ['#nbb', 'ΔΜΣ'], tbw: ['#nbt', 'TBW'] }, v = {};
     for (const [k, [sel, lb]] of Object.entries(F)) {
       const raw = $(sel).value.trim(), x = parseNum(raw);
       if (raw && x == null) return toast('Η τιμή «' + lb + '» δεν είναι αριθμός.');
       if (x != null && (x < LIM[k][0] || x > LIM[k][1])) return toast('Η τιμή «' + lb + '» είναι εκτός ορίων (' + LIM[k][0] + '–' + LIM[k][1] + '). Έλεγξε το έγγραφο.');
       v[k] = x;
     }
-    if (!ui.nbFile && ['weight', 'fat', 'muscle', 'tbw'].every(k => v[k] == null)) return toast('Επισύναψε το αρχείο της ανάλυσης ή συμπλήρωσε τουλάχιστον μία τιμή.');
-    if (v.weight != null && ((v.muscle != null && v.muscle >= v.weight) || (v.tbw != null && v.tbw >= v.weight))) return toast('Η μυϊκή μάζα και το TBW πρέπει να είναι μικρότερα από το βάρος. Έλεγξε τις τιμές.');
+    if (!ui.nbFile && ['weight', 'fm', 'fat', 'muscle', 'tbw'].every(k => v[k] == null)) return toast('Επισύναψε το αρχείο της ανάλυσης ή συμπλήρωσε τουλάχιστον μία τιμή.');
+    if (v.weight != null && ['muscle', 'tbw', 'fm'].some(k => v[k] != null && v[k] >= v.weight)) return toast('Η μυϊκή μάζα, η λιπώδης μάζα και το TBW πρέπει να είναι μικρότερα από το βάρος. Έλεγξε τις τιμές.');
+    if (v.weight != null && v.fat != null && v.fm != null && Math.abs(v.weight * v.fat / 100 - v.fm) > Math.max(1.5, v.fm * 0.08) && !await confirmBox('Η λιπώδης μάζα (' + nf(v.fm) + ' kg) δεν ταιριάζει με βάρος × λίπος % (' + nf(v.weight * v.fat / 100) + ' kg). Είσαι σίγουρος ότι οι τιμές είναι σωστές;', 'Αποθήκευση')) return;
     let fileId = null;
     if (ui.nbFile) {
       fileId = uid();
       if (!await idb.put(fileId, ui.nbFile) && idb.db) { await idb.del(fileId); return toast('Δεν υπάρχει αρκετός χώρος στη συσκευή για το αρχείο.'); }
       S.files.push({ id: fileId, kind: 'body', name: ui.nbName || 'analysi', type: ui.nbFile.type, size: ui.nbFile.size, added: todayKey() });
     }
-    S.body.push({ id: uid(), date, weight: v.weight, fat: v.fat, muscle: v.muscle, tbw: v.tbw, height: v.height, water: null, visceral: null, note: '', fileId });
-    if (v.height) S.settings.height = v.height;
-    ui.nbFile = null; ui.nbName = ''; ui.nbOpen = false;
+    S.body.push({ id: uid(), date, added: todayKey(), weight: v.weight, fm: v.fm, fat: v.fat, muscle: v.muscle, bmi: v.bmi, tbw: v.tbw, height: ui.nbHeight || null, water: null, visceral: null, note: '', fileId });
+    if (ui.nbHeight) S.settings.height = ui.nbHeight;
+    ui.nbFile = null; ui.nbName = ''; ui.nbOpen = false; ui.nbHeight = null;
     save(); askPersist(); toast('Η μέτρηση αποθηκεύτηκε'); render();
   },
   appt() {
