@@ -142,7 +142,7 @@ A.wipe = function () {
 /* ---------- κάρτα αντιγράφου ασφαλείας ---------- */
 function backupCard() {
   const lb = S.settings.lastBackup, days = lb ? Math.round((parseKey(todayKey()) - parseKey(lb)) / 86400000) : null;
-  return '<div class="card"><h2>Αντίγραφο ασφαλείας</h2><p class="muted small">Τα δεδομένα σου αποθηκεύονται <b>μόνο σε αυτή τη συσκευή</b>. Αν χάσεις ή αλλάξεις κινητό, ή διαγράψεις τα δεδομένα της εφαρμογής, χάνονται. Το αντίγραφο ασφαλείας περιέχει <b>όλα</b> τα δεδομένα, τα αρχεία και τις αναφορές σου, <b>κρυπτογραφημένα με κωδικό που ορίζεις εσύ</b>. Αν χάσεις τον κωδικό, δεν γίνεται επαναφορά. Το PDF της αναφοράς δεν αντικαθιστά το αντίγραφο.</p>' +
+  return '<div class="card" id="backup"><h2>Αντίγραφο ασφαλείας</h2><p class="muted small">Τα δεδομένα σου αποθηκεύονται <b>μόνο σε αυτή τη συσκευή</b>. Αν χάσεις ή αλλάξεις κινητό, ή διαγράψεις τα δεδομένα της εφαρμογής, χάνονται. Το αντίγραφο ασφαλείας περιέχει <b>όλα</b> τα δεδομένα, τα αρχεία και τις αναφορές σου, <b>κρυπτογραφημένα με κωδικό που ορίζεις εσύ</b>. Αν χάσεις τον κωδικό, δεν γίνεται επαναφορά. Το PDF της αναφοράς δεν αντικαθιστά το αντίγραφο.</p>' +
     '<p class="small" style="margin:0 0 8px">' + (lb ? 'Τελευταία εξαγωγή αντιγράφου: <b>' + esc(fmtFull(lb)) + '</b>' + (days > 30 ? ' (πριν από ' + days + ' ημέρες)' : '') + '. Η εφαρμογή δεν μπορεί να επιβεβαιώσει ότι το αρχείο αποθηκεύτηκε· έλεγξε τα Αρχεία/Λήψεις.' : '<b>Δεν έχεις κάνει ακόμη αντίγραφο ασφαλείας.</b>') + '</p>' +
     '<div class="row wrap"><button class="grow pri" data-act="export">⬇ Δημιουργία αντιγράφου</button><label class="btn grow">⬆ Επαναφορά<input class="hidden-input" type="file" accept="application/json,.json" data-change="import"></label></div>' +
     '<p class="muted small" id="stor" style="margin:8px 0 0">Έλεγχος χώρου αποθήκευσης…</p>' +
@@ -201,10 +201,10 @@ A.privacy = function (el, ev, first) {
 
 /* ---------- κοινή κοινοποίηση αρχείου ---------- */
 async function shareBlob(blob, name, title) { // επιστρέφει true μόνο αν ο χρήστης ολοκλήρωσε την κοινοποίηση μέσω του μενού της συσκευής
-  const file = new File([blob], name, { type: 'application/pdf' });
+  const file = new File([blob], name, { type: blob.type || 'application/pdf' }), what = /\.docx$/.test(name) ? 'Word' : 'PDF';
   if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title, text: title }); return true; }
-    catch (e) { if (e && e.name !== 'AbortError') toast('Η κοινοποίηση δεν ολοκληρώθηκε. Δοκίμασε «Αποθήκευση PDF» και στείλ’ το χειροκίνητα.'); return false; }
+    catch (e) { if (e && e.name !== 'AbortError') toast('Η κοινοποίηση δεν ολοκληρώθηκε. Δοκίμασε «Αποθήκευση ' + what + '» και στείλ’ το χειροκίνητα.'); return false; }
   }
-  toast('Αυτή η συσκευή δεν υποστηρίζει κοινοποίηση αρχείου. Πάτα «Αποθήκευση PDF» και επισύναψέ το σε email ή Viber.'); return false;
+  toast('Αυτή η συσκευή δεν υποστηρίζει κοινοποίηση αρχείου ' + what + '. Πάτα «Αποθήκευση ' + what + '» και επισύναψέ το σε email ή Viber.'); return false;
 }

@@ -3,8 +3,8 @@
    Έλεγχος δομής/τύπων/ορίων/μεγέθους/έκδοσης → προεπισκόπηση → επιβεβαίωση → ατομική εγγραφή.
    Αν οτιδήποτε αποτύχει πριν ή κατά την εγγραφή, δεν αλλάζει ΤΙΠΟΤΑ στα δεδομένα του πελάτη. */
 
-const PKG = { maxBytes: 40 * 1024 * 1024, maxDays: 31, maxMeals: 12, maxCell: 1500, maxInstr: 6000, maxFile: 15 * 1024 * 1024, types: ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/gif'] };
-const LIM = { weight: [20, 400], fat: [1, 80], muscle: [5, 200], water: [10, 90], visceral: [0, 60] };
+const PKG = { maxBytes: 40 * 1024 * 1024, maxDays: 31, maxMeals: 12, maxCell: 1500, maxInstr: 6000, maxFile: 15 * 1024 * 1024, types: ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'image/png', 'image/jpeg', 'image/webp', 'image/gif'] };
+const LIM = { weight: [20, 400], fat: [1, 80], muscle: [5, 200], tbw: [10, 150], height: [100, 230], water: [10, 90], visceral: [0, 60] };
 
 function validDate(s) {
   if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
@@ -25,6 +25,8 @@ async function sniffOK(blob) { // ο δηλωμένος τύπος πρέπει 
   const b = new Uint8Array(await blob.slice(0, 12).arrayBuffer()), t = blob.type;
   const is = (...x) => x.every((v, i) => b[i] === v);
   if (t === 'application/pdf') return is(0x25, 0x50, 0x44, 0x46);
+  if (t === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') return is(0x50, 0x4b, 0x03, 0x04);
+  if (t === 'application/msword') return is(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1);
   if (t === 'image/png') return is(0x89, 0x50, 0x4e, 0x47);
   if (t === 'image/jpeg') return is(0xff, 0xd8, 0xff);
   if (t === 'image/gif') return is(0x47, 0x49, 0x46, 0x38);
@@ -50,7 +52,7 @@ function validatePackage(o) {
   else Object.entries(files).forEach(([fid, f]) => {
     if (!/^[A-Za-z0-9._-]{1,60}$/.test(fid) || !f || typeof f !== 'object') return err.push('Μη έγκυρο συνημμένο.');
     const m = /^data:([^;,]+);base64,/.exec(typeof f.data === 'string' ? f.data : '');
-    if (!m || !PKG.types.includes(m[1])) return err.push('Το συνημμένο «' + String(f.name || fid).slice(0, 40) + '» δεν είναι PDF ή εικόνα.');
+    if (!m || !PKG.types.includes(m[1])) return err.push('Το συνημμένο «' + String(f.name || fid).slice(0, 40) + '» δεν είναι PDF, Word ή εικόνα.');
     if (f.data.length * 0.75 > PKG.maxFile) return err.push('Το συνημμένο «' + String(f.name || fid).slice(0, 40) + '» είναι πολύ μεγάλο (πάνω από 15 MB).');
     P.files[fid] = { name: isStr(f.name, 200) && f.name ? f.name : 'αρχείο', data: f.data };
   });
@@ -98,7 +100,7 @@ function validatePackage(o) {
       });
       if (b.note !== undefined && b.note !== null) { if (!isStr(b.note, 300)) err.push('Η σημείωση μέτρησης είναι πολύ μεγάλη.'); else nb.note = b.note; }
       if (b.fileId !== undefined && b.fileId !== null) { if (typeof b.fileId === 'string' && P.files[b.fileId]) nb.fileId = b.fileId; else err.push('Η ανάλυση σύστασης σώματος δεν βρέθηκε στα συνημμένα.'); }
-      if (!['weight', 'fat', 'muscle', 'water', 'visceral'].some(k => nb[k] != null) && !nb.fileId) err.push('Η μέτρηση σώματος δεν περιέχει τιμές.');
+      if (!['weight', 'fat', 'muscle', 'tbw', 'water', 'visceral'].some(k => nb[k] != null) && !nb.fileId) err.push('Η μέτρηση σώματος δεν περιέχει τιμές.');
       P.body = nb;
     }
   }
@@ -138,7 +140,7 @@ async function importPkgFile(el) {
   if (S.pkgs.includes(pkg.id)) return toast('Αυτό το αρχείο έχει ήδη εισαχθεί');
   for (const [, f] of Object.entries(pkg.files)) { // έλεγχος περιεχομένου συνημμένων ΠΡΙΝ την προεπισκόπηση
     const blob = dataUrlToBlob(f.data);
-    if (!blob || !await sniffOK(blob)) return errorModal('Το αρχείο δεν εισήχθη', ['Το συνημμένο «' + f.name.slice(0, 40) + '» δεν είναι έγκυρο PDF ή εικόνα.']);
+    if (!blob || !await sniffOK(blob)) return errorModal('Το αρχείο δεν εισήχθη', ['Το συνημμένο «' + f.name.slice(0, 40) + '» δεν είναι έγκυρο PDF, Word ή εικόνα.']);
   }
   if (!await pkgPreview(pkg)) return;
   await commitPackage(pkg);
@@ -162,9 +164,10 @@ async function commitPackage(P) {
       if (df) S.files.push({ ...df, kind: 'diet', added: todayKey(), src: 'office', pkg: P.id });
     }
     if (P.body) {
+      if (P.body.height) S.settings.height = P.body.height;
       const bf = P.body.fileId ? fmap[P.body.fileId] : null;
       if (bf) S.files.push({ ...bf, kind: 'body', added: todayKey(), src: 'office', pkg: P.id });
-      S.body.push({ id: P.id + '-body', date: P.body.date, weight: P.body.weight, fat: P.body.fat, muscle: P.body.muscle, water: P.body.water, visceral: P.body.visceral, note: P.body.note || '', fileId: bf ? bf.id : null, src: 'office', pkg: P.id });
+      S.body.push({ id: P.id + '-body', date: P.body.date, weight: P.body.weight, fat: P.body.fat, muscle: P.body.muscle, tbw: P.body.tbw, height: P.body.height, water: P.body.water, visceral: P.body.visceral, note: P.body.note || '', fileId: bf ? bf.id : null, src: 'office', pkg: P.id });
     }
     if (P.appt) { rememberAppt(P.appt.dt); S.appt = { dt: P.appt.dt, place: '', note: P.appt.note || '' }; }
     if (!S.settings.clientName && P.client) S.settings.clientName = P.client;

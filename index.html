@@ -61,10 +61,12 @@ button.full{width:100%}
 .ibtn{min-height:28px;min-width:28px;width:28px;height:28px;padding:0;border-radius:50%;font-size:.8rem;font-style:italic;font-weight:700;color:var(--muted)}
 .meal-name{font-weight:650}
 .plan{color:var(--muted);font-size:.9rem;white-space:pre-wrap;margin-top:2px}
-.seg5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:10px}
-.seg5 button{padding:6px 1px;min-height:60px;flex-direction:column;justify-content:flex-start;gap:2px;line-height:1.12;border-radius:9px}
-.seg5 .ic{font-size:1rem;line-height:1}
-.seg5 .lb{font-size:.64rem;overflow-wrap:anywhere;hyphens:auto;text-align:center}
+.seg5{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:10px}
+.seg5 button{padding:8px 4px;min-height:52px;flex-direction:row;justify-content:center;gap:6px;line-height:1.15;border-radius:10px;grid-column:span 2}
+.seg5 button:nth-child(-n+2){grid-column:span 3}
+.seg5 .ic{font-size:1.1rem;line-height:1}
+.seg5 .lb{font-size:.86rem;overflow-wrap:anywhere;hyphens:auto;text-align:left}
+@media (max-width:360px){.seg5 button{flex-direction:column;gap:2px}.seg5 .lb{text-align:center;font-size:.8rem}}
 .seg5 button[aria-pressed=true].g1{background:var(--pri-soft);border-color:var(--pri);color:var(--pri);font-weight:700}
 .seg5 button[aria-pressed=true].g2{background:var(--sub-soft);border-color:var(--sub);color:var(--sub);font-weight:700}
 .seg5 button[aria-pressed=true].g3{background:var(--skip-soft);border-color:var(--skip);color:var(--skip);font-weight:700}
@@ -97,7 +99,7 @@ button.full{width:100%}
 .wbtn{width:72px;height:72px;border-radius:50%;font-size:2rem;padding:0}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav .in{display:flex;width:100%;max-width:560px}
-nav button{flex:1 1 0;min-width:0;border:0;background:none;border-radius:0;flex-direction:column;gap:1px;font-size:.62rem;padding:8px 0;min-height:58px;color:var(--muted)}
+nav button{flex:1 1 0;min-width:0;border:0;background:none;border-radius:0;flex-direction:column;gap:2px;font-size:.66rem;letter-spacing:-.2px;padding:8px 0;min-height:58px;color:var(--muted)}
 nav button .ic{font-size:1.25rem;line-height:1}
 nav button[aria-current=page]{color:var(--pri);font-weight:700}
 .daynav{display:flex;align-items:center;gap:8px;margin-bottom:12px}
@@ -144,6 +146,16 @@ svg.chart .bn{stroke:var(--line);stroke-width:2}
 details summary{cursor:pointer;color:var(--pri);padding:6px 0}
 input[type=password]{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 11px;min-height:44px}
 [hidden]{display:none!important}
+.pv{margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:6px;background:#fff;max-height:70vh;overflow:auto}
+.pv .pvpage{display:block;width:100%;height:auto;margin:0 auto 6px;border-radius:4px}
+.pvdoc{color:#1d2b28;font-size:.88rem;padding:4px 6px}.pvdoc p{white-space:pre-wrap;margin:0 0 6px}.pvdoc table{border-collapse:collapse;width:100%;margin:0 0 8px}.pvdoc td{border:1px solid #ccd;padding:3px 5px;vertical-align:top;white-space:pre-wrap}
+#pv-full{max-height:none;border:0;padding:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+table.bt td,table.bt th{text-align:left}table.bt td{white-space:nowrap}
+button.allok{margin:0 0 12px;min-height:52px;font-weight:650;border-color:var(--pri);color:var(--pri);background:var(--pri-soft);flex-wrap:wrap}
+.banner.soft{background:var(--card);border:1px solid var(--line);color:var(--ink)}
+details.fold{padding:10px 14px}details.fold>.card{border:0;padding:6px 0 0;margin:0}
+.dots{display:flex;gap:6px;justify-content:center;margin-bottom:8px}.dots span{width:8px;height:8px;border-radius:50%;background:var(--line)}.dots span.on{background:var(--pri)}
 .hidden-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 </style>
 </head>
@@ -157,5 +169,7 @@ input[type=password]{width:100%;font:inherit;color:var(--ink);background:var(--b
 <script src="pkg.js"></script>
 <script src="backup.js"></script>
 <script src="report.js"></script>
+<script src="preview.js"></script>
+<script src="docx.js"></script>
 </body>
 </html>

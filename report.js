@@ -59,7 +59,7 @@ function buildReport(from, to, rid) {
 
 function reportBlocks(R) {
   const B = [];
-  const bodyRow = b => [fmtFull(b.date), nf(b.weight), nf(b.fat), nf(b.muscle), nf(b.water), nf(b.visceral)];
+  const bodyRow = b => { const m = bodyMetrics(b); return [fmtFull(b.date), nf(m.weight), nf(m.fm), nf(m.fat), nf(m.muscle), nf(m.bmi), nf(m.tbw)]; };
   B.push({ t: 'title', text: REPORT_TITLE });
   B.push({ t: 'meta', rows: [
     R.client ? ['Όνομα', R.client] : null,
@@ -118,10 +118,8 @@ function reportBlocks(R) {
     const last = R.body[R.body.length - 1], prev = R.body[R.body.length - 2];
     const dl = (k, u) => (last[k] != null && prev && prev[k] != null) ? ' (' + (last[k] - prev[k] > 0 ? '+' : '') + nf(last[k] - prev[k]) + ' ' + u + ' από ' + fmtShort(prev.date) + ')' : '';
     const kv = [['Τελευταία μέτρηση', fmtFull(last.date)]];
-    if (last.weight != null) kv.push(['Βάρος', nf(last.weight) + ' kg' + dl('weight', 'kg')]);
-    if (last.fat != null) kv.push(['Λίπος', nf(last.fat) + '%' + dl('fat', '%')]);
-    if (last.muscle != null) kv.push(['Μυϊκή μάζα', nf(last.muscle) + ' kg' + dl('muscle', 'kg')]);
-    if (last.water != null) kv.push(['Νερό', nf(last.water) + '%']);
+    const lm = bodyMetrics(last), pm = prev ? bodyMetrics(prev) : null;
+    BM.forEach(([k, lb, u]) => { if (lm[k] == null) return; kv.push([lb, nf(lm[k]) + ' ' + u + (pm && pm[k] != null ? ' (' + bmDelta(lm[k] - pm[k], u) + ' από ' + fmtShort(prev.date) + ')' : '')]); });
     if (last.visceral != null) kv.push(['Σπλαχνικό λίπος', nf(last.visceral)]);
     B.push({ t: 'kv', rows: kv });
   }
@@ -165,7 +163,7 @@ function reportBlocks(R) {
 
   B.push({ t: 'h2', text: 'Ιστορικό μετρήσεων σώματος' });
   if (!R.body.length) B.push({ t: 'p', text: 'Δεν υπάρχουν καταχωρημένες μετρήσεις.' });
-  else B.push({ t: 'table', head: ['Ημερομηνία', 'Βάρος kg', 'Λίπος %', 'Μυϊκή kg', 'Νερό %', 'Σπλ. λίπος'], align: ['l', 'r', 'r', 'r', 'r', 'r'], widths: [50, 26, 26, 26, 26, 26], rows: R.body.map(bodyRow) });
+  else B.push({ t: 'table', head: ['Ημερομηνία', 'Βάρος kg', 'Λιπ. μάζα kg', 'Λίπος %', 'Μυϊκή kg', 'BMI', 'TBW kg'], align: ['l', 'r', 'r', 'r', 'r', 'r', 'r'], widths: [40, 22, 24, 20, 22, 20, 22], rows: R.body.map(bodyRow) });
 
   const rec = [];
   if (OFFICE.email) rec.push('Email: ' + OFFICE.email);
@@ -295,7 +293,7 @@ async function blocksPDF(B) {
   }
   return doc.output('blob');
 }
-const reportFileName = R => 'selfMIC_Report_' + R.start + '_' + R.end + '.pdf';
+const reportFileName = (R, ext) => 'selfMIC_Report_' + R.start + '_' + R.end + '.' + (ext || 'pdf');
 
 /* ---------- ροή: προεπισκόπηση, αποθήκευση, κοινοποίηση ---------- */
 let CUR = null;
@@ -311,11 +309,11 @@ function openReport() {
   const subject = encodeURIComponent(REPORT_TITLE + ' ' + R.start + ' – ' + R.end);
   const mailBody = encodeURIComponent('Επισύναψε το PDF που μόλις αποθήκευσες.');
   openModal('<div class="mbody"><div class="banner info" style="margin-bottom:10px">Προεπισκόπηση. Δεν έχει σταλεί τίποτα. Εσύ αποφασίζεις αν και πώς θα κοινοποιηθεί.</div>' + blocksHTML(B) +
-    '<div class="card" style="margin-top:14px"><h2>Πώς να τη στείλεις</h2><ol style="margin:0;padding-left:18px;font-size:.9rem"><li>Πάτα <b>Αποθήκευση PDF</b>, ώστε να μείνει ως αρχείο στη συσκευή σου (στα Αρχεία ή στις Λήψεις).</li><li>Πάτα <b>Κοινοποίηση PDF</b> και διάλεξε Gmail/Mail ή Viber και τον παραλήπτη.</li></ol>' +
+    '<div class="card" style="margin-top:14px"><h2>Πώς να τη στείλεις</h2><ol style="margin:0;padding-left:18px;font-size:.9rem"><li>Πάτα <b>Αποθήκευση PDF</b> ή <b>Αποθήκευση Word</b>, ώστε να μείνει ως αρχείο στη συσκευή σου (στα Αρχεία ή στις Λήψεις).</li><li>Πάτα <b>Κοινοποίηση</b> (PDF ή Word) και διάλεξε Gmail/Mail ή Viber και τον παραλήπτη.</li></ol>' +
     '<p class="muted small" style="margin:8px 0 0">Αν η συσκευή σου δεν υποστηρίζει κοινοποίηση αρχείου: αποθήκευσε το PDF και επισύναψέ το χειροκίνητα σε email ή μήνυμα Viber.</p>' +
     bkHint + (OFFICE.email || OFFICE.viber ? '<p class="small" style="margin:8px 0 0"><b>Προτεινόμενοι παραλήπτες:</b><br>' + (OFFICE.email ? 'Email: ' + esc(OFFICE.email) + '<br>' : '') + (OFFICE.viber ? 'Viber: ' + esc(OFFICE.viber) : '') + '</p>' : '') +
     (OFFICE.email ? '<p style="margin:8px 0 0"><a class="btn full" href="mailto:' + esc(OFFICE.email) + '?subject=' + subject + '&body=' + mailBody + '">Άνοιγμα email (το PDF το επισυνάπτεις εσύ)</a></p><p class="muted small" style="margin:4px 0 0">Το email δεν επισυνάπτει αρχείο αυτόματα.</p>' : '') + '</div></div>' +
-    '<div class="mbar"><button class="pri" id="rp-save" data-act="rp-save" disabled>Αποθήκευση PDF</button><button class="pri" id="rp-share" data-act="rp-share" disabled>Κοινοποίηση PDF</button><button data-act="rp-copy">Αντιγραφή κειμένου</button><button data-act="close-modal">Κλείσιμο</button><div class="small muted full2" id="rp-status">Προετοιμασία PDF…</div></div>', true);
+    '<div class="mbar"><button class="pri" id="rp-save" data-act="rp-save" disabled>Αποθήκευση PDF</button><button class="pri" id="rp-share" data-act="rp-share" disabled>Κοινοποίηση PDF</button><button id="rp-word" data-act="rp-word">Αποθήκευση Word</button><button id="rp-wshare" data-act="rp-wshare">Κοινοποίηση Word</button><button data-act="rp-copy">Αντιγραφή κειμένου</button><button data-act="close-modal">Κλείσιμο</button><div class="small muted full2" id="rp-status">Προετοιμασία PDF…</div></div>', true);
   blocksPDF(B).then(blob => {
     if (!CUR || CUR.token !== token) return;
     CUR.pdf = blob;
@@ -342,4 +340,17 @@ A['rp-save'] = async () => {
 A['rp-share'] = async () => {
   if (!CUR || !CUR.pdf) return;
   if (await shareBlob(CUR.pdf, reportFileName(CUR.R), REPORT_TITLE + ' ' + CUR.R.start + ' – ' + CUR.R.end)) await addToHistory();
+};
+const reportDocx = () => { if (!CUR.docx) CUR.docx = blocksDOCX(CUR.B); return CUR.docx; };
+A['rp-word'] = async () => {
+  if (!CUR) return;
+  let blob; try { blob = reportDocx(); } catch (e) { return toast('Δεν ήταν δυνατή η δημιουργία αρχείου Word.'); }
+  download(reportFileName(CUR.R, 'docx'), blob, DOC_MIME.docx);
+  toast('Ξεκίνησε η αποθήκευση του αρχείου Word. Έλεγξε τα Αρχεία ή τις Λήψεις της συσκευής σου.');
+  await addToHistory();
+};
+A['rp-wshare'] = async () => {
+  if (!CUR) return;
+  let blob; try { blob = reportDocx(); } catch (e) { return toast('Δεν ήταν δυνατή η δημιουργία αρχείου Word.'); }
+  if (await shareBlob(blob, reportFileName(CUR.R, 'docx'), REPORT_TITLE + ' ' + CUR.R.start + ' – ' + CUR.R.end)) await addToHistory();
 };

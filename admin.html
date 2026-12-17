@@ -63,8 +63,8 @@ th input,td.lab input{border:0;font-weight:600;background:transparent;padding:4p
   <p class="muted" style="margin-top:4px">Οι καταγραφές του πελάτη από αυτή την ημερομηνία και μετά συνδέονται με αυτή την έκδοση διαιτολογίου. Το προηγούμενο διαιτολόγιο και οι καταγραφές του διατηρούνται στην εφαρμογή του.</p>
   <label for="instr">Προσωπικές οδηγίες για τον πελάτη (προαιρετικά, απλό κείμενο — έως 6.000 χαρακτήρες)</label>
   <textarea id="instr" rows="6" maxlength="6000" placeholder="π.χ. ισοδύναμα, οργάνωση γευμάτων, διατροφή εκτός σπιτιού, ενυδάτωση κατά την άσκηση…"></textarea>
-  <label for="dietFile">Αρχείο διαιτολογίου για τον πελάτη (PDF ή εικόνα, προαιρετικά)</label>
-  <input type="file" id="dietFile" accept="application/pdf,image/*">
+  <label for="dietFile">Αρχείο διαιτολογίου για τον πελάτη (PDF ή Word, προαιρετικά)</label>
+  <input type="file" id="dietFile" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
 </div>
 
 <div class="card">
@@ -75,19 +75,22 @@ th input,td.lab input{border:0;font-weight:600;background:transparent;padding:4p
     <div><label for="bw">Βάρος (kg)</label><input id="bw" inputmode="decimal"></div>
     <div><label for="bf">Λίπος (%)</label><input id="bf" inputmode="decimal"></div>
     <div><label for="bm">Μυϊκή μάζα (kg)</label><input id="bm" inputmode="decimal"></div>
-    <div><label for="bh">Νερό (%)</label><input id="bh" inputmode="decimal"></div>
+    <div><label for="bt">TBW – νερό σώματος (kg)</label><input id="bt" inputmode="decimal"></div>
+    <div><label for="bhh">Ύψος (cm, για τον ΔΜΣ)</label><input id="bhh" inputmode="decimal"></div>
     <div><label for="bv">Σπλαχνικό λίπος</label><input id="bv" inputmode="decimal"></div>
   </div>
   <label for="bn">Σημείωση προς τον πελάτη (προαιρετικά)</label>
   <input id="bn" autocomplete="off">
-  <label for="bfile">Ανάλυση σύστασης σώματος (PDF ή εικόνα, προαιρετικά)</label>
-  <input type="file" id="bfile" accept="application/pdf,image/*">
+  <p class="muted" style="margin-top:6px">Η λιπώδης μάζα (βάρος × λίπος %) και ο ΔΜΣ υπολογίζονται αυτόματα στην εφαρμογή του πελάτη.</p>
+  <label for="bfile">Ανάλυση σύστασης σώματος (PDF ή Word, προαιρετικά)</label>
+  <input type="file" id="bfile" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
 </div>
 
 <div class="card">
   <h2>4. Επόμενο ραντεβού (προαιρετικά)</h2>
   <div class="row">
-    <div><label for="ad">Ημερομηνία και ώρα</label><input type="datetime-local" id="ad"></div>
+    <div><label for="ad">Ημερομηνία (ηη/μμ/εεεε)</label><input id="ad" inputmode="numeric" maxlength="10" placeholder="ηη/μμ/εεεε" autocomplete="off"></div>
+    <div><label for="ahh">Ώρα</label><span style="display:flex;gap:6px;align-items:center"><select id="ahh"></select><b>:</b><select id="amm"></select></span></div>
     <div><label for="ap">Τόπος</label><input id="ap" autocomplete="off"></div>
     <div><label for="an">Σημείωση</label><input id="an" autocomplete="off"></div>
   </div>
@@ -177,15 +180,39 @@ $('#sample').onclick = () => {
 };
 $('#bd').value = today(); $('#pstart').value = today();
 
-const readFile = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(f); });
+const readFile = (f, mime) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(new Blob([f], { type: mime })); }); // ο τύπος ορίζεται από το περιεχόμενο
+const DOCM = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', doc: 'application/msword' };
+async function docKind(file) {
+  const b = new Uint8Array(await file.slice(0, 8).arrayBuffer()), is = (...x) => x.every((v, i) => b[i] === v), e = ((/\.([a-z0-9]+)$/i.exec(file.name) || [])[1] || '').toLowerCase();
+  if (is(0x25, 0x50, 0x44, 0x46)) return 'pdf';
+  if (is(0x50, 0x4b, 0x03, 0x04) && e === 'docx') return 'docx';
+  if (is(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1) && e === 'doc') return 'doc';
+  return null;
+}
+(() => { // ώρα 07–22, λεπτά ανά 5
+  const o = (arr) => '<option value="">--</option>' + arr.map(v => '<option>' + v + '</option>').join('');
+  $('#ahh').innerHTML = o(Array.from({ length: 16 }, (_, i) => pad(i + 7))); $('#amm').innerHTML = o(Array.from({ length: 12 }, (_, i) => pad(i * 5)));
+  $('#ad').addEventListener('input', e => { const d = e.target.value.replace(/\D/g, '').slice(0, 8); const v = d.length > 4 ? d.slice(0, 2) + '/' + d.slice(2, 4) + '/' + d.slice(4) : d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d; if (v !== e.target.value) e.target.value = v; });
+})();
 
 $('#make').onclick = async () => {
   const out = $('#result'); out.innerHTML = '';
   const fail = m => { out.innerHTML = '<p class="err">' + esc(m) + '</p>'; };
   const hasPlan = G.days.length && G.meals.length;
-  const w = { weight: parseNum($('#bw').value), fat: parseNum($('#bf').value), muscle: parseNum($('#bm').value), water: parseNum($('#bh').value), visceral: parseNum($('#bv').value) };
-  const bfile = $('#bfile').files[0], dfile = $('#dietFile').files[0], ad = $('#ad').value;
-  const hasBody = Object.values(w).some(v => v != null) || bfile;
+  const w = { weight: parseNum($('#bw').value), fat: parseNum($('#bf').value), muscle: parseNum($('#bm').value), tbw: parseNum($('#bt').value), height: parseNum($('#bhh').value), visceral: parseNum($('#bv').value) };
+  const bfile = $('#bfile').files[0], dfile = $('#dietFile').files[0];
+  let ad = '';
+  const adRaw = $('#ad').value.trim();
+  if (adRaw) {
+    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(adRaw);
+    if (!m) return fail('Γράψε την ημερομηνία του ραντεβού ως ηη/μμ/εεεε.');
+    const ymd = m[3] + '-' + pad(+m[2]) + '-' + pad(+m[1]), t = new Date(+m[3], +m[2] - 1, +m[1]);
+    if (t.getMonth() !== +m[2] - 1 || t.getDate() !== +m[1]) return fail('Η ημερομηνία του ραντεβού δεν υπάρχει.');
+    if (!$('#ahh').value || !$('#amm').value) return fail('Διάλεξε ώρα ραντεβού.');
+    ad = ymd + 'T' + $('#ahh').value + ':' + $('#amm').value;
+  }
+  for (const f of [bfile, dfile]) if (f) { const k = await docKind(f); if (!k) return fail('Το «' + f.name + '» δεν είναι PDF ή Word. Επιτρέπονται μόνο .pdf, .doc, .docx.'); f._mime = DOCM[k]; }
+  const hasBody = ['weight', 'fat', 'muscle', 'tbw', 'visceral'].some(k => w[k] != null) || bfile;
   if (!hasPlan && !hasBody && !ad) return fail('Συμπλήρωσε τουλάχιστον ένα από: πρόγραμμα, μέτρηση, ραντεβού.');
   if (hasBody && !$('#bd').value) return fail('Βάλε ημερομηνία μέτρησης.');
   if (hasPlan) {
@@ -198,17 +225,18 @@ $('#make').onclick = async () => {
   if (hasPlan && (G.days.length > 31 || G.meals.length > 12)) return fail('Το πρόγραμμα επιτρέπεται έως 31 ημέρες και 12 γεύματα.');
   if (hasPlan && G.cells.some(r => r.some(c => clean(c).length > 1500))) return fail('Κάποιο κελί του πίνακα ξεπερνά τους 1.500 χαρακτήρες. Σύντμησέ το.');
   if (hasPlan && !$('#pstart').value) return fail('Βάλε ημερομηνία έναρξης προγράμματος.');
-  const bad = [['βάρος', w.weight, 20, 400], ['λίπος', w.fat, 1, 80], ['μυϊκή μάζα', w.muscle, 5, 200], ['νερό', w.water, 10, 90], ['σπλαχνικό λίπος', w.visceral, 0, 60]].find(x => x[1] != null && (x[1] < x[2] || x[1] > x[3]));
+  const bad = [['βάρος', w.weight, 20, 400], ['λίπος', w.fat, 1, 80], ['μυϊκή μάζα', w.muscle, 5, 200], ['TBW', w.tbw, 10, 150], ['ύψος', w.height, 100, 230], ['σπλαχνικό λίπος', w.visceral, 0, 60]].find(x => x[1] != null && (x[1] < x[2] || x[1] > x[3]));
   if (bad) return fail('Η τιμή «' + bad[0] + '» είναι εκτός αποδεκτών ορίων (' + bad[2] + '–' + bad[3] + ').');
+  if (w.weight != null && ((w.muscle != null && w.muscle >= w.weight) || (w.tbw != null && w.tbw >= w.weight))) return fail('Η μυϊκή μάζα και το TBW πρέπει να είναι μικρότερα από το βάρος.');
   const pkg = { app: 'programma-mou-package', v: 2, id: uid(), issued: today(), start: $('#pstart').value || today(), client: clean($('#client').value), files: {} };
   if (hasPlan) {
     const meals = G.meals.map(m => ({ id: uid(), name: clean(m) }));
     pkg.plan = { instr, meals, days: G.days.map((d, j) => ({ label: clean(d), cells: Object.fromEntries(meals.map((m, i) => [m.id, clean(G.cells[i][j] || '')])) })) };
-    if (dfile) { pkg.files.diet = { name: dfile.name, type: dfile.type, data: await readFile(dfile) }; pkg.dietFile = 'diet'; }
+    if (dfile) { pkg.files.diet = { name: dfile.name, type: dfile._mime, data: await readFile(dfile, dfile._mime) }; pkg.dietFile = 'diet'; }
   }
   if (hasBody) {
     pkg.body = { date: $('#bd').value, ...w, note: clean($('#bn').value) };
-    if (bfile) { pkg.files.body = { name: bfile.name, type: bfile.type, data: await readFile(bfile) }; pkg.body.fileId = 'body'; }
+    if (bfile) { pkg.files.body = { name: bfile.name, type: bfile._mime, data: await readFile(bfile, bfile._mime) }; pkg.body.fileId = 'body'; }
   }
   if (ad) pkg.appt = { dt: ad, place: clean($('#ap').value), note: clean($('#an').value) };
   const json = JSON.stringify(pkg);
