@@ -339,6 +339,8 @@ function dayPickCard(k) {
   Object.entries(S.logs).forEach(([d, l]) => { if (d >= from && d <= todayKey() && l && l.pd != null && l.pd < N && (!P || planFor(d) === P)) cnt[l.pd]++; });
   let h = '<div class="card"><div class="small muted" style="margin-bottom:6px">Ακολουθώ την:</div><div class="days7" style="grid-template-columns:repeat(' + Math.min(N, 7) + ',1fr)" role="group" aria-label="Ημέρα διαιτολογίου">';
   for (let i = 0; i < N; i++) h += '<button class="chip dchip" data-act="plan-day" data-v="' + i + '" aria-pressed="' + (cur === i) + '" aria-label="' + (i + 1) + 'η ημέρα, ' + cnt[i] + ' φορές">' + (i + 1) + 'η' + (cnt[i] ? '<small>×' + cnt[i] + '</small>' : '') + '</button>';
+  const notes = P ? P.days.map((d, i) => d.note ? (i + 1) + 'η ' + d.note : '').filter(Boolean) : [];
+  if (notes.length) h += '</div><div class="small" style="margin-top:6px">📝 Από τον διαιτολόγο: ' + esc(notes.join(' · ')) + '</div><div>';
   return h + '</div><div class="small muted" style="margin-top:6px">×N = πόσες φορές ακολούθησες την ημέρα από το τελευταίο ραντεβού. Μπορείς να επαναλάβεις όποια ημέρα θέλεις.</div></div>';
 }
 function scoreCard(k) {
@@ -425,8 +427,9 @@ function vPlan() {
   const mine = files.find(f => f.src !== 'office'), office = files.filter(f => f.src === 'office');
   h += '<div class="card"><h2>Το διαιτολόγιό μου</h2>';
   if (mine) {
-    h += '<div class="item"><div style="overflow-wrap:anywhere">' + fileIcon(mine) + esc(mine.name) + '</div><div class="muted small">Επισυνάφθηκε ' + esc(fmtDMY(mine.added)) + '</div></div>' + pvBox(mine.id) +
-      '<button class="full" style="margin-top:8px" data-act="open-file" data-id="' + mine.id + '">📎 Άνοιγμα διαιτολογίου</button>' +
+    h += '<div class="item"><div style="overflow-wrap:anywhere">' + fileIcon(mine) + esc(mine.name) + '</div><div class="muted small">Επισυνάφθηκε ' + esc(fmtDMY(mine.added)) + (mine.plan && S.plans.some(p => p.id === mine.plan) ? ' · τα γεύματα διαβάστηκαν αυτόματα' : '') + '</div></div>' +
+      '<div class="pvtap" data-act="open-file" data-id="' + mine.id + '" role="button" aria-label="Μεγέθυνση διαιτολογίου">' + pvBox(mine.id) + '<span class="pvzoom">🔍 Πάτα για μεγέθυνση</span></div>' +
+      '<button class="full" style="margin-top:8px" data-act="open-file" data-id="' + mine.id + '">🔍 Άνοιγμα και ζουμ</button>' +
       (canRemove(mine) ? '<button class="full" style="margin-top:8px" data-act="del-file" data-id="' + mine.id + '">🗑 Διαγραφή (για να επισυνάψεις το νέο)</button>' : '<p class="muted small" style="margin:8px 0 0">🔒 ' + lockNote() + '</p>');
   } else {
     h += '<p class="muted">Επισύναψε το διαιτολόγιο που σου έδωσε ο διαιτολόγος σου (ένα αρχείο PDF ή Word).</p>' +
@@ -466,6 +469,23 @@ function vPlan() {
     h += '<button class="full" data-act="add-slot" style="margin-top:8px">＋ Προσθήκη γεύματος</button></div>';
   }
   return h;
+}
+/* Από το επισυναπτόμενο διαιτολόγιο: γεύματα × ημέρες, οδηγίες, όνομα. Αν δεν διαβαστεί ο πίνακας, μόνο ο αριθμός ημερών. */
+async function dietFromFile(meta, blob, k) {
+  toast('Ανάγνωση του διαιτολογίου…');
+  let T = null; try { T = await parseDietTable(blob, k); } catch (e) { T = null; }
+  if (T) {
+    const ids = T.meals.map((m, i) => 'm' + (i + 1));
+    const P = { id: 'C' + uid().slice(0, 8), issued: todayKey(), start: todayKey(), src: 'client', fileId: meta.id, instr: T.instr || '',
+      meals: T.meals.map((m, i) => ({ id: ids[i], name: m.name })), days: T.days.map((note, j) => ({ cells: Object.fromEntries(T.meals.map((m, i) => [ids[i], m.cells[j] || ''])), note })) };
+    S.plans.push(P); S.plan = planListOf(S.plans).slice(-1)[0];
+    meta.days = P.days.length; S.settings.planDays = P.days.length; meta.plan = P.id;
+    if (T.name && !(S.settings.clientName || '').trim()) S.settings.clientName = T.name;
+    save(); setTimeout(() => toast('Βρέθηκαν ' + P.meals.length + ' γεύματα × ' + P.days.length + ' ημέρες. Τα γεύματα κάθε ημέρας εμφανίζονται πλέον αυτόματα στο «Σήμερα».'), 400);
+    return;
+  }
+  try { const nd = parseDietDays(await docLines(blob, k)); if (nd) { meta.days = nd; S.settings.planDays = nd; } } catch (e) { }
+  setTimeout(() => toast('Δεν αναγνωρίστηκε πίνακας γευμάτων στο αρχείο. Μπορείς να ορίσεις τα γεύματα χειροκίνητα παρακάτω.'), 400);
 }
 /* Διαιτολόγια παλαιότερα από αυτό που ισχύει σήμερα και δεν έχουν ήδη διαγραφεί */
 function oldPlans() {
@@ -680,7 +700,7 @@ const A = {
   'show-plan'() {
     if (!S.plan) return;
     let h = '<h2>Πρόγραμμα</h2>';
-    S.plan.days.forEach((d, i) => { h += '<h3>' + (i + 1) + 'η ημέρα</h3>'; S.plan.meals.forEach(m => { if (d.cells[m.id]) h += '<p style="margin:0 0 6px"><b>' + esc(m.name) + '</b><br><span class="plan">' + esc(d.cells[m.id]) + '</span></p>'; }); });
+    S.plan.days.forEach((d, i) => { h += '<h3>' + (i + 1) + 'η ημέρα' + (d.note ? ' ' + esc(d.note) : '') + '</h3>'; S.plan.meals.forEach(m => { if (d.cells[m.id]) h += '<p style="margin:0 0 6px"><b>' + esc(m.name) + '</b><br><span class="plan">' + esc(d.cells[m.id]) + '</span></p>'; }); });
     openModal(h + '<button class="full" style="margin-top:12px" data-act="close-modal">Κλείσιμο</button>');
   },
   'add-workout'() {
@@ -725,7 +745,8 @@ const A = {
   async 'del-file'(el) {
     if (!canRemove(S.files.find(f => f.id === el.dataset.id))) return toast('🔒 ' + lockNote());
     if (!await confirmBox('Να διαγραφεί το αρχείο από αυτή τη συσκευή;', 'Διαγραφή')) return;
-    const id = el.dataset.id; S.files = S.files.filter(f => f.id !== id); S.body.forEach(b => { if (b.fileId === id) b.fileId = null; });
+    const id = el.dataset.id, fm = S.files.find(f => f.id === id); S.files = S.files.filter(f => f.id !== id); S.body.forEach(b => { if (b.fileId === id) b.fileId = null; });
+    if (fm && fm.plan && !Object.values(S.logs).some(l => l && l.plan === fm.plan)) { S.plans = S.plans.filter(p => p.id !== fm.plan); S.plan = S.plans.length ? planListOf(S.plans).slice(-1)[0] : null; }
     await idb.del(id); forgetPreview(id); save(); render(true);
   },
   async 'del-plan'(el) {
@@ -740,6 +761,7 @@ const A = {
     }
     save(); toast(targets.length === 1 ? 'Το διαιτολόγιο διαγράφηκε' : 'Τα διαιτολόγια διαγράφηκαν'); render(true);
   },
+  'use-name'(el) { S.settings.clientName = el.dataset.v; save(); el.replaceWith(document.createTextNode('✓ Ενημερώθηκε.')); },
   'plan-ndays'(el) { S.settings.planDays = +el.dataset.v; save(); render(true); },
   'nb-clear'() { ui.nbFile = null; ui.nbName = ''; const b = $('#nb-pv'); if (b) { b.hidden = true; b.innerHTML = ''; } const n = $('#nb-name'); if (n) n.textContent = 'Επιτρέπονται μόνο αρχεία .pdf, .doc, .docx.'; },
   'all-ok'() {
@@ -816,6 +838,10 @@ const CHANGE = {
     // αυτόματη συμπλήρωση από το κείμενο του εγγράφου
     const au = $('#nb-auto'); au.innerHTML = '<p class="muted small">Ανάγνωση τιμών από το αρχείο…</p>';
     let r = null; try { r = parseBody(await docLines(ui.nbFile, k)); } catch (e) { r = null; }
+    const cntV = x => x ? Object.entries(x.v).filter(([q, v]) => q !== 'height' && v != null).length : 0;
+    if (k === 'pdf' && cntV(r) < 2) { // εικόνα (π.χ. Tanita / Soma Software): αναγνώριση χαρακτήρων στη συσκευή
+      try { const o = await ocrTanita(ui.nbFile, t => { au.innerHTML = '<p class="muted small">⏳ ' + esc(t) + '</p>'; }); if (o && cntV(o) > cntV(r)) r = o; } catch (e) { }
+    }
     const map = { weight: '#nbw', fm: '#nbfm', fat: '#nbf', muscle: '#nbm', bmi: '#nbb', tbw: '#nbt' }; let n = 0;
     $$('.grid2 input').forEach(i => i.classList.remove('auto'));
     if (r) {
@@ -828,7 +854,7 @@ const CHANGE = {
         ui.nbNameFound = r.name;
       }
     }
-    const nm = r && r.name ? (!(S.settings.clientName || '').trim() || S.settings.clientName === r.name ? ' Το όνομα «' + esc(r.name) + '» μπήκε στα «Τα στοιχεία μου».' : ' Στο έγγραφο βρέθηκε το όνομα «' + esc(r.name) + '», διαφορετικό από αυτό στα «Τα στοιχεία μου»· δεν το άλλαξα.') : '';
+    const nm = r && r.name ? (S.settings.clientName === r.name ? ' Το όνομα «' + esc(r.name) + '» μπήκε στα «Τα στοιχεία μου».' : ' Στο έγγραφο το όνομα είναι «' + esc(r.name) + '», διαφορετικό από το «' + esc(S.settings.clientName) + '» στα «Τα στοιχεία μου». <button type="button" class="link" data-act="use-name" data-v="' + esc(r.name) + '">Χρήση του «' + esc(r.name) + '»</button>') : '';
     au.innerHTML = n ? '<div class="banner info" style="margin:8px 0 0">✓ Συμπληρώθηκαν αυτόματα ' + n + ' από τις 6 τιμές (με πράσινο).' + nm + ' <b>Έλεγξέ τες με το έγγραφο</b> πριν την αποθήκευση· συμπλήρωσε ό,τι λείπει.</div>'
       : '<div class="banner warn" style="margin:8px 0 0">Δεν ήταν δυνατή η αυτόματη ανάγνωση τιμών' + (k === 'doc' ? ' από παλιό αρχείο .doc' : ' (π.χ. σαρωμένο έγγραφο ή άγνωστη μορφή)') + '.' + nm + ' Συμπλήρωσε τις τιμές από το έγγραφο.</div>';
   },
@@ -842,8 +868,8 @@ const CHANGE = {
       const id = uid(), blob = new Blob([file], { type: DOC_MIME[k] });
       if (!await idb.put(id, blob) && idb.db) { await idb.del(id); toast('Δεν υπάρχει αρκετός χώρος στη συσκευή για το «' + file.name + '».'); continue; }
       const meta = { id, kind, name: file.name, type: DOC_MIME[k], size: file.size, added: todayKey() };
-      if (kind === 'diet') { try { const nd = parseDietDays(await docLines(blob, k)); if (nd) { meta.days = nd; S.settings.planDays = nd; } } catch (e) { } }
       S.files.push(meta); n++;
+      if (kind === 'diet') await dietFromFile(meta, blob, k);
     }
     el.value = ''; if (n) { save(); askPersist(); toast(n === 1 ? 'Το αρχείο προστέθηκε' : n + ' αρχεία προστέθηκαν'); render(true); }
   },

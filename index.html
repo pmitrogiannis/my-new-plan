@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>selfMIC Method</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#2f7d6d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -152,7 +152,9 @@ input[type=password]{width:100%;font:inherit;color:var(--ink);background:var(--b
 .pv{margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:6px;background:#fff;max-height:70vh;overflow:auto}
 .pv .pvpage{display:block;width:100%;height:auto;margin:0 auto 6px;border-radius:4px}
 .pvdoc{color:#1d2b28;font-size:.88rem;padding:4px 6px}.pvdoc p{white-space:pre-wrap;margin:0 0 6px}.pvdoc table{border-collapse:collapse;width:100%;margin:0 0 8px}.pvdoc td{border:1px solid #ccd;padding:3px 5px;vertical-align:top;white-space:pre-wrap}
-#pv-full{max-height:none;border:0;padding:0}
+#pv-full{max-height:none;border:0;padding:0;overflow:auto;touch-action:pan-x pan-y pinch-zoom}
+.zbar{position:sticky;top:0;z-index:2;display:flex;gap:8px;justify-content:center;padding:6px 0;background:var(--card)}.zbar button{min-width:64px;font-size:1.1rem}
+.pvtap{position:relative;cursor:zoom-in}.pvzoom{position:absolute;right:10px;bottom:10px;background:rgba(0,0,0,.65);color:#fff;font-size:.78rem;padding:4px 8px;border-radius:8px;pointer-events:none}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 table.bt td,table.bt th{text-align:left}table.bt td{white-space:nowrap}
 button.allok{margin:0 0 12px;min-height:52px;font-weight:650;border-color:var(--pri);color:var(--pri);background:var(--pri-soft);flex-wrap:wrap}

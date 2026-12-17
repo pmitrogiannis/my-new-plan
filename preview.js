@@ -111,13 +111,31 @@ async function hydratePreviews() {
 function forgetPreview(id) { PV.delete(id); PV.delete(id + ':all'); }
 
 /* Πλήρης προβολή αρχείου (όλες οι σελίδες) — αντικαθιστά το απλό «Άνοιγμα», που στο Android δεν εμφανίζει PDF μέσα στην εφαρμογή */
+let ZOOM = { z: 1, blob: null, kind: '' };
+async function renderZoom() {
+  const box = $('#pv-full'); if (!box) return;
+  const lab = $('#zlab'); if (lab) lab.textContent = Math.round(ZOOM.z * 100) + '%';
+  const base = Math.max(240, ($('#modal .mbody') || box).clientWidth - 4);
+  box.style.width = ''; box.innerHTML = '<p class="muted small">Φόρτωση…</p>';
+  const inner = document.createElement('div'); inner.style.width = Math.round(base * ZOOM.z) + 'px';
+  if (ZOOM.kind === 'pdf') { const tmp = document.createElement('div'); tmp.style.width = inner.style.width; document.body.appendChild(tmp); tmp.style.position = 'absolute'; tmp.style.left = '-99999px';
+    try { await renderPdfInto(ZOOM.blob, tmp, 0); } catch (e) { tmp.innerHTML = '<p class="muted small">Δεν ήταν δυνατή η προβολή. Πάτα «Άνοιγμα σε άλλη εφαρμογή».</p>'; }
+    tmp.remove(); tmp.style.position = ''; tmp.style.left = ''; inner.appendChild(tmp); }
+  else { await fillPreview(inner, ZOOM.blob, ZOOM.kind, true); if (ZOOM.kind === 'docx') inner.style.fontSize = (ZOOM.z * 100) + '%'; }
+  box.innerHTML = ''; box.appendChild(inner);
+}
+A['zoom'] = el => { const d = +el.dataset.d; ZOOM.z = d === 0 ? 1 : Math.min(4, Math.max(1, ZOOM.z + d * 0.5)); renderZoom(); };
+/* Πλήρης προβολή αρχείου με ζουμ (όλες οι σελίδες) — στο Android το PDF δεν εμφανίζεται αλλιώς μέσα στην εφαρμογή */
 A['open-file'] = async el => {
   const meta = S.files.find(f => f.id === el.dataset.id), blob = await idb.get(el.dataset.id);
   if (!meta || !blob) return openModal('<p>Το αρχείο δεν βρέθηκε σε αυτή τη συσκευή.</p><button class="full" data-act="close-modal">Κλείσιμο</button>');
-  const url = URL.createObjectURL(blob);
-  openModal('<div class="mbody"><h2 style="overflow-wrap:anywhere">' + fileIcon(meta) + esc(meta.name) + '</h2><div class="pv" id="pv-full"><p class="muted small">Φόρτωση…</p></div></div>' +
+  const url = URL.createObjectURL(blob), kind = kindOfMeta(meta);
+  ZOOM = { z: 1, blob, kind };
+  openModal('<div class="mbody"><h2 style="overflow-wrap:anywhere">' + fileIcon(meta) + esc(meta.name) + '</h2>' +
+    (kind === 'doc' ? '' : '<div class="zbar"><button data-act="zoom" data-d="-1" aria-label="Σμίκρυνση">−</button><button data-act="zoom" data-d="0" id="zlab" aria-label="Επαναφορά">100%</button><button data-act="zoom" data-d="1" aria-label="Μεγέθυνση">＋</button></div>') +
+    '<div class="pv" id="pv-full"><p class="muted small">Φόρτωση…</p></div></div>' +
     '<div class="mbar"><a class="btn pri" href="' + url + '" target="_blank" rel="noopener">Άνοιγμα σε άλλη εφαρμογή</a><a class="btn" href="' + url + '" download="' + esc(meta.name) + '">Λήψη</a><button class="full2" data-act="close-modal">Κλείσιμο</button></div>', true);
-  const box = $('#pv-full'); if (box) fillPreview(box, blob, kindOfMeta(meta), true);
+  renderZoom();
 };
 
 /* =====================  Ανάγνωση κειμένου εγγράφου (για αυτόματη συμπλήρωση)  ===================== */
@@ -209,4 +227,154 @@ function parseDietDays(lines) {
   words.forEach(([, w], i) => { if (new RegExp('(?:^|[^Α-Ω])' + w + '\\s+ΗΜΕΡΑ').test(T) && i + 1 > mx) mx = i + 1; });
   if (!mx) { const wd = ['ΔΕΥΤΕΡΑ', 'ΤΡΙΤΗ', 'ΤΕΤΑΡΤΗ', 'ΠΕΜΠΤΗ', 'ΠΑΡΑΣΚΕΥΗ', 'ΣΑΒΒΑΤΟ', 'ΚΥΡΙΑΚΗ'].filter(w => new RegExp('(?:^|[^Α-Ω])' + w + '(?![Α-Ω])').test(T)).length; if (wd >= 3) mx = wd; }
   return mx >= 2 ? mx : null;
+}
+
+/* =====================  Ανάλυση Tanita (Soma Software): είναι εικόνα, όχι κείμενο → αναγνώριση χαρακτήρων (OCR) στη συσκευή  =====================
+   Η εκτύπωση έχει πάντα την ίδια διάταξη, οπότε διαβάζονται μόνο τα κουτάκια με τις τιμές. Κάθε τιμή διαβάζεται από δύο σημεία όπου υπάρχει
+   (π.χ. πίνακας και διάγραμμα) και ελέγχεται η συνέπεια (λιπώδης μάζα = βάρος × λίπος %, ΔΜΣ = βάρος / ύψος²). Ό,τι δεν είναι σίγουρο μένει κενό. */
+let tessP = null;
+function loadTesseract() {
+  if (tessP) return tessP;
+  tessP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vendor/tesseract/tesseract.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); })
+    .then(() => Tesseract.createWorker('ell', 1, {
+      workerPath: new URL('vendor/tesseract/worker.min.js', location.href).href, corePath: new URL('vendor/tesseract/core/', location.href).href,
+      langPath: new URL('vendor/tesseract/lang', location.href).href, workerBlobURL: false, gzip: true, cacheMethod: 'none'
+    })).catch(e => { tessP = null; throw e; });
+  return tessP;
+}
+// κουτάκια ως κλάσματα της σελίδας A4 (μετρημένα στην εκτύπωση Soma Software / Tanita MC-780)
+const TANITA = {
+  name: [85, 142, 345, 174], height: [466, 182, 498, 208], date: [555, 163, 712, 191],
+  weight: [130, 308, 186, 336], fat: [130, 342, 186, 370], fm: [130, 376, 186, 404], muscle: [130, 408, 186, 436], bmi: [130, 475, 186, 503], tbw: [115, 575, 169, 598],
+  p_fm: [553, 313, 598, 334], p_weight: [472, 500, 518, 522], p_muscle: [632, 500, 678, 522], p_tbw: [713, 500, 759, 522]
+};
+async function pageCanvas(blob, width) {
+  const lib = await loadPdfjs(), doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false }).promise;
+  const page = await doc.getPage(1), vp0 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: width / vp0.width });
+  const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  await page.render({ canvasContext: ctx, viewport: vp }).promise; doc.destroy(); return c;
+}
+function cropBin(src, box, k = 2, thr = 150) { // αποκοπή, μεγέθυνση, γκρι και κατώφλι, λευκό περιθώριο
+  const sc = src.width / 909, [a, b, c, d] = box.map(v => Math.round(v * sc)), w = c - a, h = d - b, P = 16;
+  const o = document.createElement('canvas'); o.width = w * k + P * 2; o.height = h * k + P * 2;
+  const x = o.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, o.width, o.height); x.imageSmoothingQuality = 'high';
+  x.drawImage(src, a, b, w, h, P, P, w * k, h * k);
+  const im = x.getImageData(0, 0, o.width, o.height), p = im.data;
+  for (let i = 0; i < p.length; i += 4) { const g = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2], v = g < thr ? 0 : 255; p[i] = p[i + 1] = p[i + 2] = v; }
+  x.putImageData(im, 0, 0); return o;
+}
+async function ocrTanita(blob, onStep) {
+  onStep && onStep('Φόρτωση αναγνώρισης κειμένου (μόνο την πρώτη φορά, ~5 MB)…');
+  const W = await loadTesseract(), pg = await pageCanvas(blob, 1818);
+  if (Math.abs(pg.height / pg.width - 842 / 595) > 0.03) return null; // όχι A4 κατακόρυφο → άλλη μορφή
+  onStep && onStep('Ανάγνωση τιμών από την εικόνα της ανάλυσης…');
+  const VAR = [[2, 150], [3, 175], [2, 205]];
+  const raw = async (box, wl, k, t) => { await W.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: wl }); return ((await W.recognize(cropBin(pg, box, k, t))).data.text || '').replace(/\s/g, ''); };
+  // κάθε τιμή διαβάζεται με 3 τρόπους (+ το 2ο σημείο της σελίδας, αν υπάρχει)· κρατάμε μόνο αναγνώσεις με τη σωστή μορφή (π.χ. 67.00)
+  async function vote(keys, re, lo, hi, need) {
+    const got = [];
+    for (const key of keys) for (const [k, t] of VAR) { const m = re.exec(await raw(TANITA[key], '0123456789.,', k, t)); if (m) { const v = parseFloat(m[0].replace(',', '.')); if (v >= lo && v <= hi) got.push(v); } }
+    const cnt = {}; got.forEach(v => cnt[v] = (cnt[v] || 0) + 1);
+    const best = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
+    return best && best[1] >= need ? parseFloat(best[0]) : null;
+  }
+  const D2 = /^\d{1,3}[.,]\d{2}$/, D1 = /^\d{1,2}[.,]\d$/;
+  const v = {
+    weight: await vote(['weight', 'p_weight'], D2, 20, 400, 2), fm: await vote(['fm', 'p_fm'], D2, 1, 250, 2),
+    muscle: await vote(['muscle', 'p_muscle'], D2, 5, 200, 2), tbw: await vote(['tbw', 'p_tbw'], D2, 10, 150, 2),
+    fat: await vote(['fat'], D1, 1, 80, 2), bmi: await vote(['bmi'], D1, 10, 70, 2), height: await vote(['height'], /^\d{3}$/, 100, 230, 2)
+  };
+  // έλεγχοι συνέπειας
+  if (v.weight != null && v.fat != null && v.fm != null && Math.abs(v.weight * v.fat / 100 - v.fm) > 0.35) v.fat = v.fm = null;
+  if (v.weight != null && v.height && v.bmi != null && Math.abs(v.weight / Math.pow(v.height / 100, 2) - v.bmi) > 0.3) v.bmi = null;
+  if (v.weight != null) ['muscle', 'tbw', 'fm'].forEach(k => { if (v[k] != null && v[k] >= v.weight) v[k] = null; });
+  await W.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789-./' });
+  const dateT = ((await W.recognize(cropBin(pg, TANITA.date))).data.text || '').replace(/\s/g, '');
+  await W.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '' });
+  const nameT = ((await W.recognize(cropBin(pg, TANITA.name))).data.text || '').trim();
+  const dm = /(\d{1,2})[-./](\d{1,2})[-./](\d{4})/.exec(dateT), dk = dm ? dm[3] + '-' + dm[2].padStart(2, '0') + '-' + dm[1].padStart(2, '0') : null;
+  const words = nameT.split(/\s+/).filter(w => /^[A-Za-zΑ-Ωα-ωΆ-Ώά-ώΪΫϊϋΐΰ'’-]{2,}$/.test(w));
+  return { v, date: dk && validDate(dk) && dk <= todayKey() ? dk : null, name: words.length >= 2 ? words.slice(0, 4).join(' ') : null, ocr: true };
+}
+
+/* =====================  Διαιτολόγιο → πίνακας γευμάτων × ημερών  =====================
+   Βρίσκει τη γραμμή με τις ημέρες («1η ημέρα … 6η ημέρα»), τις στήλες κάτω από αυτές και τα γεύματα στην αριστερή στήλη
+   (και όταν είναι γραμμένα κάθετα). Οι «Παρατηρήσεις» δεξιά γίνονται οδηγίες. Αν κάτι δεν βγαίνει με σιγουριά, επιστρέφει null. */
+const DAY_RE = /^(\d{1,2})\s*(?:Η|ΗΣ)?\s*ΗΜΕΡΑ(?![Α-Ω])|^ΗΜΕΡΑ\s*(\d{1,2})(?!\d)/;
+async function pdfItems(blob) {
+  const lib = await loadPdfjs(), doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false }).promise, pages = [];
+  for (let i = 1; i <= Math.min(doc.numPages, 3); i++) {
+    const tc = await (await doc.getPage(i)).getTextContent();
+    pages.push(tc.items.filter(it => it.str && it.str.trim()).map(it => { const [a, b, , d, x, y] = it.transform, rot = Math.abs(b) > Math.abs(a); return { x, y, w: it.width, h: rot ? Math.abs(b) : Math.abs(d) || 10, rot, s: it.str }; }));
+  }
+  doc.destroy(); return pages;
+}
+function joinRun(items) { // λέξεις της ίδιας γραμμής: κενό μόνο όπου υπάρχει απόσταση
+  let out = '', end = null;
+  items.sort((a, b) => a.x - b.x).forEach(it => { if (end != null && it.x - end > 1.2 && !/\s$/.test(out) && !/^\s/.test(it.s)) out += ' '; out += it.s; end = it.x + it.w; });
+  return out.replace(/\s+/g, ' ').trim();
+}
+function linesOf(items, tol = 3) {
+  const rows = []; items.forEach(it => { let r = rows.find(r => Math.abs(r.y - it.y) < tol); if (!r) rows.push(r = { y: it.y, it: [] }); r.it.push(it); });
+  return rows.sort((a, b) => b.y - a.y).map(r => ({ y: r.y, t: joinRun(r.it), it: r.it }));
+}
+function parseDietPage(items) {
+  const flat = items.filter(i => !i.rot);
+  // 1. γραμμή επικεφαλίδας με ≥2 ημέρες
+  let head = null;
+  for (const L of linesOf(flat)) {
+    const groups = []; L.it.sort((a, b) => a.x - b.x).forEach(it => { const g = groups[groups.length - 1]; if (g && it.x - (g.x1) < 10) { g.it.push(it); g.x1 = it.x + it.w; } else groups.push({ x0: it.x, x1: it.x + it.w, it: [it] }); });
+    const days = groups.map(g => { const t = joinRun(g.it), m = DAY_RE.exec(normG(t)); return m ? { n: +(m[1] || m[2]), t, c: (g.x0 + g.x1) / 2, note: (/\(([^)]*)\)/.exec(t) || [])[1] || '' } : null; }).filter(Boolean);
+    if (days.length >= 2 && days.every((d, i) => d.n === i + 1)) { head = { y: L.y, days }; break; }
+  }
+  if (!head) return null;
+  const C = head.days.map(d => d.c), n = C.length, step = (C[n - 1] - C[0]) / (n - 1);
+  const left = C[0] - step / 2, right = C[n - 1] + step / 2, colOf = x => { for (let j = 0; j < n; j++) { const lo = j ? (C[j - 1] + C[j]) / 2 : left, hi = j < n - 1 ? (C[j] + C[j + 1]) / 2 : right; if (x >= lo && x < hi) return j; } return -1; };
+  const below = items.filter(i => i.y < head.y - 2);
+  // 2. ετικέτες γευμάτων (αριστερά από την 1η στήλη), οριζόντιες ή κάθετες· ενώνονται τα συνεχόμενα κομμάτια
+  const labs = below.filter(i => i.x + (i.rot ? 0 : i.w) <= left + 2 && i.x < left).map(i => ({ ...i, y0: i.rot ? i.y : i.y - 2, y1: i.rot ? i.y + i.w : i.y + i.h }));
+  labs.sort((a, b) => b.y1 - a.y1);
+  const meals = [];
+  labs.forEach(l => { const m = meals[meals.length - 1]; if (m && (l.rot ? (m.rot && Math.abs(l.x - m.x) < 4 && m.y0 - l.y1 < 4) : (!m.rot && m.y0 - l.y1 < 6))) { m.parts.push(l); m.y0 = Math.min(m.y0, l.y0); } else meals.push({ rot: l.rot, x: l.x, y0: l.y0, y1: l.y1, parts: [l] }); });
+  meals.forEach(m => { const ps = m.parts.slice().sort((a, b) => m.rot ? a.y - b.y : b.y - a.y); let t = '', end = null; ps.forEach(p => { const st = m.rot ? p.y : -p.y; if (end != null && st - end > 1.5 && !/\s$/.test(t)) t += ' '; t += p.s; end = m.rot ? p.y + p.w : -p.y + 1; }); m.name = t.replace(/\s+/g, ' ').trim(); });
+  const M = meals.filter(m => m.name && /[A-Za-zΑ-Ωα-ωά-ώ]/.test(m.name));
+  if (!M.length) return null;
+  // 3. κείμενο κελιών: ανά στήλη, γραμμές → μπλοκ (κενό > 1,7 γραμμές) → στο γεύμα που είναι πιο κοντά κάθετα
+  const cells = M.map(() => Array(n).fill(''));
+  for (let j = 0; j < n; j++) {
+    const ls = linesOf(below.filter(i => !i.rot && i.x >= left && colOf(i.x + i.w / 2) === j)), blocks = [];
+    ls.forEach(L => { const b = blocks[blocks.length - 1]; if (b && b.yb - L.y < 20) { b.ls.push(L); b.yb = L.y; } else blocks.push({ yt: L.y, yb: L.y, ls: [L] }); });
+    blocks.forEach(b => {
+      const lo = b.yb - 2, hi = b.yt + 10, dist = m => Math.max(0, m.y0 - hi, lo - m.y1);
+      let best = -1, bd = 1e9; M.forEach((m, i) => { const d = dist(m); if (d < bd) { bd = d; best = i; } });
+      if (best >= 0 && bd < 60) cells[best][j] = (cells[best][j] + ' ' + b.ls.map(L => L.t).join(' ')).replace(/\s+/g, ' ').replace(/\s+([,.])/g, '$1').replace(/(\d)\s*-\s*(\d)/g, '$1-$2').trim();
+    });
+  }
+  // 4. παρατηρήσεις (δεξιά από τον πίνακα, μετά τη λέξη «Παρατηρήσεις»)
+  const side = linesOf(items.filter(i => !i.rot && i.x >= right - 2), 4);
+  const pi = side.findIndex(L => /ΠΑΡΑΤΗΡΗΣ|ΟΔΗΓΙΕΣ|ΣΗΜΕΙΩΣΕΙΣ/.test(normG(L.t)));
+  let instr = '';
+  if (pi >= 0) side.slice(pi + 1).forEach(L => { const t = L.t.replace(/^[•●▪-]\s*/, ''); instr += /^[•●▪]/.test(L.t) ? (instr ? '\n' : '') + '• ' + t : (instr ? ' ' : '') + t; });
+  // όνομα πελάτη: η γραμμή πάνω από μια ημερομηνία, στο πλαϊνό πλαίσιο
+  let name = null; const di = side.findIndex(L => /\b\d{1,2}\s*\/\s*\d{1,2}\s*\/\s*\d{2,4}\b/.test(L.t.replace(/\s/g, '')));
+  if (di > 0 && /^[A-Za-zΑ-Ωα-ωΆ-Ώά-ώ'’-]+(\s+[A-Za-zΑ-Ωα-ωΆ-Ώά-ώ'’-]+){1,3}$/.test(side[di - 1].t)) name = side[di - 1].t;
+  const used = cells.map(r => r.some(Boolean));
+  const meals2 = M.map((m, i) => ({ name: m.name, cells: cells[i] })).filter((m, i) => used[i]);
+  if (meals2.length < 2 || meals2.reduce((s, m) => s + m.cells.filter(Boolean).length, 0) < n) return null;
+  return { days: head.days.map(d => d.note ? '(' + d.note + ')' : ''), meals: meals2, instr: instr.trim(), name };
+}
+async function parseDietTable(blob, kind) {
+  if (kind === 'pdf') { for (const pg of await pdfItems(blob)) { const r = parseDietPage(pg); if (r) return r; } return null; }
+  if (kind === 'docx') { // πίνακας Word: 1η γραμμή = ημέρες, 1η στήλη = γεύματα
+    const d = document.createElement('div'); d.innerHTML = await docxHTML(blob);
+    for (const t of d.querySelectorAll('table')) {
+      const rows = [...t.rows].map(r => [...r.cells].map(c => c.textContent.replace(/\s+/g, ' ').trim()));
+      const hi = rows.findIndex(r => r.filter(c => DAY_RE.test(normG(c))).length >= 2); if (hi < 0) continue;
+      const cols = rows[hi].map((c, j) => DAY_RE.test(normG(c)) ? j : -1).filter(j => j >= 0);
+      const meals = rows.slice(hi + 1).filter(r => r[0] && cols.some(j => r[j])).map(r => ({ name: r[0], cells: cols.map(j => r[j] || '') }));
+      if (meals.length >= 2) return { days: cols.map(j => (/\(([^)]*)\)/.exec(rows[hi][j]) || [])[1] ? '(' + /\(([^)]*)\)/.exec(rows[hi][j])[1] + ')' : ''), meals, instr: '', name: null };
+    }
+  }
+  return null;
 }
