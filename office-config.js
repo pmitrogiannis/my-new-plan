@@ -6,8 +6,8 @@
      phone: '27xx xxxxxx, 69xx xxxxxx'
      viber: '+30 69x xxx xxxx'                                                                      */
 window.OFFICE_CONFIG = {
-  name: '',
-  email: '',
-  phone: '',
-  viber: ''
+  name: 'Παναγιώτης Μητρογιάννης, Διαιτολόγος - Διατροφολόγος MSc',
+  email: 'pmitrogiannisdiet@gmail.com',
+  phone: '2741304828, 6973389976',
+  viber: '+30 6973389976'
 };

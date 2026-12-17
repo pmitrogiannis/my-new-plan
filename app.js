@@ -398,6 +398,12 @@ function vPlan() {
     }
     h += '<button class="full" style="margin-top:10px" data-act="show-plan">Προβολή όλου του προγράμματος</button></div>';
     if (S.plan.instr) h += '<div class="card"><h2>Προσωπικές οδηγίες του διαιτολόγου</h2><div style="white-space:pre-wrap;overflow-wrap:anywhere">' + esc(S.plan.instr) + '</div><p class="muted small" style="margin:8px 0 0">Ισχύουν για το διαιτολόγιο' + (S.plan.start ? ' με έναρξη ' + esc(fmtFull(S.plan.start)) : '') + '. Δεν μπορείς να τις αλλάξεις από την εφαρμογή.</p></div>';
+    const olds = oldPlans();
+    if (olds.length) {
+      h += '<div class="card"><h2>Προηγούμενα διαιτολόγια</h2><p class="muted small">Αν θες να βλέπεις μόνο το τρέχον, μπορείς να τα διαγράψεις. Οι καταγραφές και τα σκορ των ημερών που έχουν ήδη περάσει διατηρούνται.</p>' +
+        olds.map(p => '<div class="item row between"><span>Διαιτολόγιο με έναρξη ' + esc(fmtFull(p.start || p.issued || '')) + '</span><button data-act="del-plan" data-id="' + esc(p.id) + '" aria-label="Διαγραφή διαιτολογίου">🗑</button></div>').join('') +
+        (olds.length > 1 ? '<button class="full" style="margin-top:8px" data-act="del-plan" data-id="*">Διαγραφή όλων των προηγούμενων</button>' : '') + '</div>';
+    }
   } else {
     h += '<div class="card"><h2>Γεύματα</h2><p class="muted small">Το αρχείο που έχεις επισυνάψει εμφανίζεται μόνο ως συνημμένο. Τα γεύματα κάθε ημέρας εμφανίζονται αυτόματα μόνο όταν εισαγάγεις το αρχείο προγράμματος από το γραφείο. Μέχρι τότε, όρισε εδώ τα γεύματα που θες να καταγράφεις.</p>';
     S.settings.meals.forEach(m => {
@@ -407,6 +413,12 @@ function vPlan() {
     h += '<button class="full" data-act="add-slot" style="margin-top:8px">＋ Προσθήκη γεύματος</button></div>';
   }
   return h;
+}
+/* Διαιτολόγια παλαιότερα από αυτό που ισχύει σήμερα και δεν έχουν ήδη διαγραφεί */
+function oldPlans() {
+  const cur = planFor(todayKey()); if (!cur) return [];
+  const arr = planListOf(S.plans), i = arr.indexOf(cur);
+  return arr.slice(0, Math.max(0, i)).filter(p => !p.archived && p !== S.plan);
 }
 function fileRow(f) {
   return '<div class="item row"><div class="grow"><div style="overflow-wrap:anywhere">' + (f.type === 'application/pdf' ? '📄 ' : f.type && f.type.startsWith('image/') ? '🖼️ ' : '📎 ') + esc(f.name) + '</div><div class="muted small">Εισήχθη ' + esc(fmtShort(f.added)) + ' · ' + nf(f.size / 1024, 0) + ' KB' + (f.src === 'office' ? ' · από το γραφείο' : '') + '</div></div>' +
@@ -445,6 +457,10 @@ function vBody() {
       (last.note ? '<p class="muted small" style="margin-top:8px">' + esc(last.note) + '</p>' : '') +
       (last.fileId ? '<button class="full" style="margin-top:10px" data-act="open-file" data-id="' + last.fileId + '">📎 Άνοιγμα ανάλυσης σύστασης σώματος</button>' : '') + '</div>';
   }
+  const myBody = S.files.filter(f => f.kind === 'body' && f.src !== 'office').sort((a, b) => b.added.localeCompare(a.added));
+  h += '<div class="card"><h2>Τα αρχεία ανάλυσης σύστασης σώματος</h2><p class="muted small">Επισύναψε εδώ το PDF (ή φωτογραφία) της ανάλυσης σύστασης σώματος που σου έδωσε ο διαιτολόγος. Μένει μόνο σε αυτή τη συσκευή.</p>' +
+    (myBody.length ? myBody.map(fileRow).join('') : '<p class="muted">Δεν έχεις επισυνάψει ακόμη αρχείο.</p>') +
+    '<label class="btn full" style="margin-top:8px">＋ Επισύναψη PDF ανάλυσης<input class="hidden-input" type="file" accept="application/pdf,image/*" multiple data-change="add-file" data-kind="body"></label></div>';
   if (ser('weight').length >= 2) h += '<div class="card"><h2>Εξέλιξη βάρους</h2>' + chart(ser('weight'), 'kg') + '</div>';
   if (ser('fat').length >= 2) h += '<div class="card"><h2>Εξέλιξη λίπους</h2>' + chart(ser('fat'), '%') + '</div>';
   if (ser('muscle').length >= 2) h += '<div class="card"><h2>Εξέλιξη μυϊκής μάζας</h2>' + chart(ser('muscle'), 'kg') + '</div>';
@@ -584,6 +600,18 @@ const A = {
     if (!await confirmBox('Να διαγραφεί το αρχείο από αυτή τη συσκευή;', 'Διαγραφή')) return;
     const id = el.dataset.id; S.files = S.files.filter(f => f.id !== id); S.body.forEach(b => { if (b.fileId === id) b.fileId = null; });
     await idb.del(id); save(); render(true);
+  },
+  async 'del-plan'(el) {
+    const all = el.dataset.id === '*', targets = all ? oldPlans() : oldPlans().filter(p => p.id === el.dataset.id);
+    if (!targets.length) return;
+    if (!await confirmBox((all ? 'Να διαγραφούν όλα τα προηγούμενα διαιτολόγια;' : 'Να διαγραφεί αυτό το προηγούμενο διαιτολόγιο;') + ' Θα διαγραφούν τα γεύματα, οι οδηγίες και το αρχείο του από τη συσκευή. Οι καταγραφές και τα σκορ των ημερών που πέρασαν διατηρούνται.', 'Διαγραφή')) return;
+    for (const p of targets) {
+      p.days = p.days.map(() => ({ cells: {} })); p.instr = ''; p.archived = true;
+      const fs = S.files.filter(f => f.src === 'office' && f.kind === 'diet' && f.pkg === p.id);
+      for (const f of fs) await idb.del(f.id);
+      S.files = S.files.filter(f => !fs.includes(f));
+    }
+    save(); toast(targets.length === 1 ? 'Το διαιτολόγιο διαγράφηκε' : 'Τα διαιτολόγια διαγράφηκαν'); render(true);
   },
   async 'del-body'(el) {
     if (!await confirmBox('Να διαγραφεί αυτή η μέτρηση (και το αρχείο της, αν υπάρχει);', 'Διαγραφή')) return;
