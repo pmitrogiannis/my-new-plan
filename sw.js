@@ -1,7 +1,7 @@
 // Cache-first για να δουλεύει η εφαρμογή και χωρίς σύνδεση (και η δημιουργία PDF).
 // Αλλάζεις το VERSION σε κάθε νέα έκδοση ώστε να ανανεώνεται η αποθηκευμένη κρυφή μνήμη.
-const VERSION = 'v5';
-const FILES = ['./', 'index.html', 'app.js', 'report.js', 'office-config.js', 'admin.html', 'manifest.webmanifest',
+const VERSION = 'v6';
+const FILES = ['./', 'index.html', 'app.js', 'stats.js', 'pkg.js', 'backup.js', 'report.js', 'office-config.js', 'admin.html', 'manifest.webmanifest',
   'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png',
   'vendor/jspdf.umd.min.js', 'fonts/DejaVuSans.ttf', 'fonts/DejaVuSans-Bold.ttf'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });

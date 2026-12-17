@@ -8,12 +8,12 @@ const PRIVACY_FOOT = 'Περιέχει προσωπικά δεδομένα υγ�
 const dShort = k => parseKey(k).toLocaleDateString('el-GR', { weekday: 'short', day: 'numeric', month: 'short' });
 const dayName = i => (i + 1) + 'η ημέρα';
 
-function buildReport(from, to) {
+function buildReport(from, to, rid) {
   const today = todayKey();
   const start = from < S.firstUse ? S.firstUse : from;
   const end = to > today ? today : to;
   const keys = []; for (let k = start; k <= end; k = addDays(k, 1)) keys.push(k);
-  const R = { from, to, start, end, keys, clamped: start !== from || end !== to, client: S.settings.clientName, generated: today };
+  const R = { from, to, start, end, keys, clamped: start !== from || end !== to, client: S.settings.clientName, generated: today, rid: rid || '' };
 
   R.days = keys.map(k => {
     const l = S.logs[k] || {}, st = dayStats(k);
@@ -29,8 +29,10 @@ function buildReport(from, to) {
 
   // ανά ημέρα διαιτολογίου
   const N = S.plan ? S.plan.days.length : 7;
-  R.planDays = []; for (let i = 0; i < N; i++) R.planDays.push({ i, times: 0, rec: 0, pts: 0 });
-  R.days.forEach(d => { if (d.pd != null && R.planDays[d.pd]) { const p = R.planDays[d.pd]; p.times++; p.rec += d.st.rec; p.pts += d.st.pts; } });
+  const NN = Math.max(N, ...R.days.map(d => (d.pd != null ? d.pd + 1 : 0)));
+  R.planDays = []; for (let i = 0; i < NN; i++) R.planDays.push({ i, times: 0, rec: 0, sum: 0, nPas: 0 });
+  R.days.forEach(d => { if (d.pd != null && R.planDays[d.pd]) { const p = R.planDays[d.pd]; p.times++; p.rec += d.st.rec; if (d.st.pas != null) { p.sum += d.st.pas; p.nPas++; } } });
+  R.planDays.forEach(p => { p.avg = p.nPas ? p.sum / p.nPas : null; }); // μέσος όρος των διαθέσιμων ημερήσιων σκορ
 
   // εβδομάδες Δευτέρα–Κυριακή που τέμνουν την περίοδο
   const wsSet = []; keys.forEach(k => { const w = weekStart(k); if (!wsSet.includes(w)) wsSet.push(w); });
@@ -45,11 +47,11 @@ function buildReport(from, to) {
   });
 
   // ενυδάτωση, άσκηση, σώμα, σημειώσεις
-  const wd = R.days.filter(d => d.water > 0);
-  R.hyd = { n: wd.length, avg: wd.length ? wd.reduce((a, d) => a + d.water, 0) / wd.length : null };
-  const wos = S.workouts.filter(w => w.date >= start && w.date <= end);
-  const byType = {}; wos.forEach(w => { const o = byType[w.type] = byType[w.type] || { type: w.type, n: 0, min: 0 }; o.n++; o.min += w.min || 0; });
-  R.ex = { sessions: wos.length, days: new Set(wos.map(w => w.date)).size, minutes: wos.reduce((a, w) => a + (w.min || 0), 0), rest: R.days.filter(d => d.rest).length, byType: Object.values(byType).sort((a, b) => b.min - a.min) };
+  R.hyd = hydStats(keys);
+  R.ex = exStats(keys);
+  R.recDays = keys.filter(k => dayStats(k).rec > 0).length;
+  R.cmp = compareFor(start, end);
+  R.nextNote = S.nextNote && String(S.nextNote.text || '').trim() ? S.nextNote : null;
   R.body = [...S.body].filter(b => b.date <= end).sort((a, b) => a.date.localeCompare(b.date));
   R.notes = R.days.filter(d => d.note).map(d => ({ k: d.k, t: d.note }));
   return R;
@@ -62,7 +64,8 @@ function reportBlocks(R) {
   B.push({ t: 'meta', rows: [
     R.client ? ['Όνομα', R.client] : null,
     ['Περίοδος αξιολόγησης', fmtFull(R.start) + ' – ' + fmtFull(R.end)],
-    ['Ημερομηνία δημιουργίας', fmtFull(R.generated)]
+    ['Ημερομηνία δημιουργίας', fmtFull(R.generated)],
+    R.rid ? ['Κωδικός αναφοράς', R.rid] : null
   ].filter(Boolean) });
   if (R.clamped) B.push({ t: 'note', text: 'Η περίοδος που ζητήθηκε (' + fmtFull(R.from) + ' – ' + fmtFull(R.to) + ') περιορίστηκε στις ημέρες χρήσης της εφαρμογής μέχρι σήμερα.' });
   if (!R.keys.length) { B.push({ t: 'p', text: 'Δεν υπάρχουν ημέρες αξιολόγησης σε αυτή την περίοδο.' }); return B; }
@@ -72,9 +75,12 @@ function reportBlocks(R) {
   B.push({ t: 'kv', rows: [
     ['Σκορ εφαρμογής διαιτολογίου (PAS)', T.pas == null ? 'Χωρίς καταγραφή' : nf(T.pas) + '%'],
     ['Πληρότητα καταγραφής (RC)', T.planned == null ? 'Μη διαθέσιμο' : T.rec + '/' + T.planned + ' γεύματα (' + nf(T.rc) + '%)'],
-    ['Ημέρες στην περίοδο', String(R.keys.length)]
+    ['Ημέρες στην περίοδο', String(R.keys.length)],
+    ['Ημέρες με καταγραφή γευμάτων', R.recDays + ' από ' + R.keys.length],
+    ['Ημέρες με καταγραφή ενυδάτωσης', R.hyd.n + ' από ' + R.keys.length],
+    ['Ημέρες με καταγραφή άσκησης (ή δήλωση χωρίς άσκηση)', R.ex.covered + ' από ' + R.keys.length]
   ] });
-  B.push({ t: 'note', text: SCORE_NOTE + ' Το PAS υπολογίζεται μόνο από τα γεύματα που καταγράφηκαν· το RC δείχνει πόσα από τα προγραμματισμένα γεύματα καταγράφηκαν. Δεν περιλαμβάνονται άσκηση και ενυδάτωση.' });
+  B.push({ t: 'note', text: SCORE_NOTE + ' Το PAS υπολογίζεται μόνο από τα γεύματα που καταγράφηκαν· το RC δείχνει πόσα από τα προγραμματισμένα γεύματα καταγράφηκαν. Δεν περιλαμβάνονται άσκηση και ενυδάτωση. Όλα τα στοιχεία είναι αυτοαναφερόμενα από τον πελάτη. Οι ημέρες χωρίς καταγραφή δεν θεωρούνται μηδενικές τιμές.' });
 
   B.push({ t: 'h3', text: 'Σύνοψη επιλογών γευμάτων' });
   const rows = ST_ORDER.map(s => [ST[s].full, String(T.counts[s]), ST[s].pts + '%']);
@@ -87,15 +93,22 @@ function reportBlocks(R) {
   else B.push({ t: 'table', head: ['Γεύμα', 'Καταγρ.', 'Ισοδύν.', '+ Επιπλ.', 'Άλλη', 'Δεν έφαγα'], rows: ch.map(m => [m.name, m.rec, m.eq, m.add, m.diff, m.none].map(String)), align: ['l', 'r', 'r', 'r', 'r', 'r'], widths: [60, 24, 24, 24, 24, 24] });
 
   B.push({ t: 'h3', text: 'Ημέρες διαιτολογίου που επιλέχθηκαν' });
-  B.push({ t: 'table', head: ['Ημέρα', 'Φορές', 'Σκορ (PAS)'], rows: R.planDays.map(p => [dayName(p.i), p.times ? p.times + (p.times === 1 ? ' φορά' : ' φορές') : '0 φορές', p.rec ? nf(p.pts / p.rec) + '%' : '–']), align: ['l', 'r', 'r'], widths: [60, 60, 60] });
+  B.push({ t: 'table', head: ['Ημέρα', 'Φορές', 'Σκορ (PAS)'], rows: R.planDays.map(p => [dayName(p.i), p.times ? p.times + (p.times === 1 ? ' φορά' : ' φορές') : '0 φορές', p.avg == null ? '–' : nf(p.avg) + '%']), align: ['l', 'r', 'r'], widths: [60, 60, 60] });
+  B.push({ t: 'note', text: 'Σκορ ημέρας διαιτολογίου = μέσος όρος των διαθέσιμων ημερήσιων σκορ των ημερών που επιλέχθηκε.' });
+
+  B.push({ t: 'h2', text: 'Σύγκριση με την προηγούμενη περίοδο' });
+  const crow = compareRows(R.cmp);
+  if (!crow) B.push({ t: 'p', text: 'Μη διαθέσιμο: δεν υπάρχει προηγούμενη ολοκληρωμένη περίοδος που να τελειώνει ακριβώς πριν την έναρξη αυτής της αναφοράς (η σύγκριση γίνεται μεταξύ διαδοχικών ραντεβού).' });
+  else { B.push({ t: 'table', head: ['', 'Προηγούμενη', 'Τρέχουσα', 'Μεταβολή'], rows: crow, align: ['l', 'l', 'l', 'l'], widths: [44, 44, 44, 44] }); B.push({ t: 'note', text: COMPARE_NOTE }); }
 
   B.push({ t: 'h2', text: 'Ενυδάτωση' });
-  B.push({ t: 'p', text: R.hyd.n ? 'Μέση ημερήσια καταγεγραμμένη ποσότητα: ' + nf(R.hyd.avg, 0) + ' ml (' + nf(R.hyd.avg / GLASS_ML, 1) + ' ποτήρια), σε ' + R.hyd.n + ' ' + (R.hyd.n === 1 ? 'ημέρα' : 'ημέρες') + ' με στοιχεία.' : 'Δεν υπάρχουν δεδομένα ενυδάτωσης στην περίοδο.' });
+  B.push({ t: 'p', text: R.hyd.n ? 'Μέση ημερήσια καταγεγραμμένη ποσότητα: ' + fmtVol(R.hyd.avg) + ' · μέγιστη ' + fmtVol(R.hyd.max) + ' · ελάχιστη ' + fmtVol(R.hyd.min) + ' · σε ' + R.hyd.n + ' ' + (R.hyd.n === 1 ? 'ημέρα' : 'ημέρες') + ' με στοιχεία από ' + R.keys.length + '. Οι ημέρες χωρίς καταγραφή δεν υπολογίζονται ως μηδέν.' : 'Δεν υπάρχουν δεδομένα ενυδάτωσης στην περίοδο.' });
 
   B.push({ t: 'h2', text: 'Άσκηση' });
-  if (!R.ex.sessions && !R.ex.rest) B.push({ t: 'p', text: 'Δεν υπάρχουν δεδομένα άσκησης στην περίοδο.' });
+  if (!R.ex.covered) B.push({ t: 'p', text: 'Δεν υπάρχουν δεδομένα άσκησης στην περίοδο.' });
   else {
-    B.push({ t: 'kv', rows: [['Ημέρες με άσκηση', String(R.ex.days)], ['Συνεδρίες', String(R.ex.sessions)], ['Συνολική διάρκεια', R.ex.minutes + ' λεπτά'], ['Ημέρες που δήλωσα ότι δεν έκανα άσκηση', String(R.ex.rest)]] });
+    B.push({ t: 'kv', rows: [['Ημέρες με άσκηση', R.ex.exDays + ' από ' + R.keys.length], ['Συνεδρίες', String(R.ex.sessions)], ['Συνολική διάρκεια', R.ex.minutes + ' λεπτά'], ['Μέση διάρκεια συνεδρίας', R.ex.avgMin == null ? '–' : nf(R.ex.avgMin, 0) + ' λεπτά'], ['Αναγωγή ανά 7 ημέρες περιόδου', nf(R.ex.perWeek, 0) + ' λεπτά · ' + nf(R.ex.sessPerWeek, 1) + ' συνεδρίες'], ['Ημέρες που δήλωσα ότι δεν έκανα άσκηση', String(R.ex.rest)]] });
+    B.push({ t: 'note', text: 'Μια ημέρα χωρίς καταγραφή δεν σημαίνει αδράνεια· η αναγωγή αφορά μόνο όσα καταγράφηκαν.' });
     if (R.ex.byType.length) B.push({ t: 'table', head: ['Είδος', 'Συνεδρίες', 'Λεπτά'], rows: R.ex.byType.map(o => [o.type, String(o.n), String(o.min)]), align: ['l', 'r', 'r'], widths: [100, 40, 40] });
   }
 
@@ -113,6 +126,7 @@ function reportBlocks(R) {
     B.push({ t: 'kv', rows: kv });
   }
 
+  if (R.nextNote) { B.push({ t: 'h2', text: 'Τι θέλω να συζητήσω με τον διαιτολόγο μου' }); B.push({ t: 'p', text: R.nextNote.text }); }
   B.push({ t: 'h2', text: 'Σημειώσεις πελάτη' });
   if (!R.notes.length) B.push({ t: 'p', text: 'Δεν υπάρχουν σημειώσεις ημέρας στην περίοδο.' });
   else B.push({ t: 'list', items: R.notes.map(n => dShort(n.k) + ': ' + n.t) });
@@ -147,7 +161,7 @@ function reportBlocks(R) {
 
   B.push({ t: 'h2', text: 'Αναλυτικά ανά ημέρα διαιτολογίου' });
   B.push({ t: 'table', head: ['Ημέρα', 'Φορές', 'Γεύματα καταγρ.', 'PAS'], align: ['l', 'r', 'r', 'r'], widths: [50, 40, 50, 40],
-    rows: R.planDays.map(p => [dayName(p.i), String(p.times), String(p.rec), p.rec ? nf(p.pts / p.rec) + '%' : '–']) });
+    rows: R.planDays.map(p => [dayName(p.i), String(p.times), String(p.rec), p.avg == null ? '–' : nf(p.avg) + '%']) });
 
   B.push({ t: 'h2', text: 'Ιστορικό μετρήσεων σώματος' });
   if (!R.body.length) B.push({ t: 'p', text: 'Δεν υπάρχουν καταχωρημένες μετρήσεις.' });
@@ -289,15 +303,17 @@ function openReport() {
   const from = ui.repFrom || prevApptKey(), to = ui.repTo || todayKey();
   if (!from) { ui.tab = 'appt'; render(); toast('Διάλεξε ημερομηνία έναρξης για την αναφορά.'); return; }
   if (from > to) return toast('Η ημερομηνία έναρξης είναι μετά τη λήξη.');
-  const R = buildReport(from, to), B = reportBlocks(R);
-  const token = uid();
-  CUR = { token, R, B, text: blocksText(B), pdf: null };
+  const token = uid(), rid = token.replace(/-/g, '').slice(0, 8).toUpperCase();
+  const R = buildReport(from, to, rid), B = reportBlocks(R);
+  CUR = { token, rid, R, B, text: blocksText(B), pdf: null, histId: null };
+  const lb = S.settings.lastBackup, bdays = lb ? Math.round((parseKey(todayKey()) - parseKey(lb)) / 86400000) : null;
+  const bkHint = (!lb || bdays > 30) ? '<p class="small" style="margin:8px 0 0">💾 ' + (lb ? 'Το τελευταίο αντίγραφο ασφαλείας ήταν πριν από ' + bdays + ' ημέρες.' : 'Δεν έχεις κάνει ακόμη αντίγραφο ασφαλείας.') + ' Το PDF δεν το αντικαθιστά· κάνε αντίγραφο από την καρτέλα «Ραντεβού».</p>' : '';
   const subject = encodeURIComponent(REPORT_TITLE + ' ' + R.start + ' – ' + R.end);
   const mailBody = encodeURIComponent('Επισύναψε το PDF που μόλις αποθήκευσες.');
   openModal('<div class="mbody"><div class="banner info" style="margin-bottom:10px">Προεπισκόπηση. Δεν έχει σταλεί τίποτα. Εσύ αποφασίζεις αν και πώς θα κοινοποιηθεί.</div>' + blocksHTML(B) +
     '<div class="card" style="margin-top:14px"><h2>Πώς να τη στείλεις</h2><ol style="margin:0;padding-left:18px;font-size:.9rem"><li>Πάτα <b>Αποθήκευση PDF</b>, ώστε να μείνει ως αρχείο στη συσκευή σου (στα Αρχεία ή στις Λήψεις).</li><li>Πάτα <b>Κοινοποίηση PDF</b> και διάλεξε Gmail/Mail ή Viber και τον παραλήπτη.</li></ol>' +
     '<p class="muted small" style="margin:8px 0 0">Αν η συσκευή σου δεν υποστηρίζει κοινοποίηση αρχείου: αποθήκευσε το PDF και επισύναψέ το χειροκίνητα σε email ή μήνυμα Viber.</p>' +
-    (OFFICE.email || OFFICE.viber ? '<p class="small" style="margin:8px 0 0"><b>Προτεινόμενοι παραλήπτες:</b><br>' + (OFFICE.email ? 'Email: ' + esc(OFFICE.email) + '<br>' : '') + (OFFICE.viber ? 'Viber: ' + esc(OFFICE.viber) : '') + '</p>' : '') +
+    bkHint + (OFFICE.email || OFFICE.viber ? '<p class="small" style="margin:8px 0 0"><b>Προτεινόμενοι παραλήπτες:</b><br>' + (OFFICE.email ? 'Email: ' + esc(OFFICE.email) + '<br>' : '') + (OFFICE.viber ? 'Viber: ' + esc(OFFICE.viber) : '') + '</p>' : '') +
     (OFFICE.email ? '<p style="margin:8px 0 0"><a class="btn full" href="mailto:' + esc(OFFICE.email) + '?subject=' + subject + '&body=' + mailBody + '">Άνοιγμα email (το PDF το επισυνάπτεις εσύ)</a></p><p class="muted small" style="margin:4px 0 0">Το email δεν επισυνάπτει αρχείο αυτόματα.</p>' : '') + '</div></div>' +
     '<div class="mbar"><button class="pri" id="rp-save" data-act="rp-save" disabled>Αποθήκευση PDF</button><button class="pri" id="rp-share" data-act="rp-share" disabled>Κοινοποίηση PDF</button><button data-act="rp-copy">Αντιγραφή κειμένου</button><button data-act="close-modal">Κλείσιμο</button><div class="small muted full2" id="rp-status">Προετοιμασία PDF…</div></div>', true);
   blocksPDF(B).then(blob => {
@@ -309,16 +325,21 @@ function openReport() {
   }).catch(e => { const s = $('#rp-status'); if (s) s.textContent = 'Δεν ήταν δυνατή η δημιουργία PDF (' + (e && e.message ? e.message : 'σφάλμα') + '). Μπορείς να αντιγράψεις το κείμενο της αναφοράς.'; });
 }
 A['rp-copy'] = () => { if (CUR) copyText(CUR.text); };
-A['rp-save'] = () => {
+async function addToHistory() { // η αναφορά γίνεται «ολοκληρωμένη» μόνο όταν ο πελάτης την αποθηκεύσει ή την κοινοποιήσει· μένει αμετάβλητη
+  if (!CUR || !CUR.pdf || CUR.histId) return;
+  const id = 'rep-' + uid();
+  if (!await idb.put(id, CUR.pdf)) { await idb.del(id); toast('Η αναφορά δεν αποθηκεύτηκε στο ιστορικό της εφαρμογής (δεν υπάρχει αρκετός χώρος ή δεν επιτρέπεται). Το PDF μπορεί παρ’ όλα αυτά να αποθηκευτεί ως αρχείο.'); return; }
+  S.reports.push({ id, rid: CUR.rid, created: new Date().toISOString(), start: CUR.R.start, end: CUR.R.end, size: CUR.pdf.size });
+  if (!save()) { S.reports.pop(); await idb.del(id); toast('Δεν ήταν δυνατή η αποθήκευση στο ιστορικό.'); return; }
+  CUR.histId = id;
+}
+A['rp-save'] = async () => {
   if (!CUR || !CUR.pdf) return;
   download(reportFileName(CUR.R), CUR.pdf, 'application/pdf');
   toast('Ξεκίνησε η αποθήκευση του PDF. Έλεγξε τα Αρχεία ή τις Λήψεις της συσκευής σου.');
+  await addToHistory();
 };
 A['rp-share'] = async () => {
   if (!CUR || !CUR.pdf) return;
-  const file = new File([CUR.pdf], reportFileName(CUR.R), { type: 'application/pdf' });
-  if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: REPORT_TITLE, text: REPORT_TITLE + ' ' + CUR.R.start + ' – ' + CUR.R.end }); }
-    catch (e) { if (e && e.name !== 'AbortError') toast('Η κοινοποίηση δεν ολοκληρώθηκε. Δοκίμασε «Αποθήκευση PDF» και στείλ’ το χειροκίνητα.'); }
-  } else toast('Αυτή η συσκευή δεν υποστηρίζει κοινοποίηση αρχείου. Πάτα «Αποθήκευση PDF» και επισύναψέ το σε email ή Viber.');
+  if (await shareBlob(CUR.pdf, reportFileName(CUR.R), REPORT_TITLE + ' ' + CUR.R.start + ' – ' + CUR.R.end)) await addToHistory();
 };

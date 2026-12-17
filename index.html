@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>selfMIC Method</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#2f7d6d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -130,6 +131,18 @@ svg.chart .ln{stroke:var(--pri);fill:none;stroke-width:2}
 svg.chart .pt{fill:var(--pri)}
 svg.chart text{fill:var(--muted);font-size:10px}
 svg.chart .gl{stroke:var(--line);stroke-width:1}
+
+.week.cal .hd{text-align:center;font-size:.7rem;color:var(--muted)}
+.wd .di{font-size:.62rem;min-height:.8rem;line-height:1}
+table.cmp{width:100%;border-collapse:collapse;font-size:.8rem}
+table.cmp th,table.cmp td{border:1px solid var(--line);padding:4px 5px;text-align:left;vertical-align:top}
+table.cmp thead th{background:var(--bg)}
+table.cmp tbody th{font-weight:600;min-width:84px}
+svg.chart .bar{fill:var(--pri)}
+svg.chart .bz{fill:var(--muted)}
+svg.chart .bn{stroke:var(--line);stroke-width:2}
+details summary{cursor:pointer;color:var(--pri);padding:6px 0}
+input[type=password]{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 11px;min-height:44px}
 [hidden]{display:none!important}
 .hidden-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 </style>
@@ -140,6 +153,9 @@ svg.chart .gl{stroke:var(--line);stroke-width:1}
 <div id="modal"></div>
 <script src="office-config.js"></script>
 <script src="app.js"></script>
+<script src="stats.js"></script>
+<script src="pkg.js"></script>
+<script src="backup.js"></script>
 <script src="report.js"></script>
 </body>
 </html>
